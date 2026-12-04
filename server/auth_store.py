@@ -115,7 +115,13 @@ class AuthStore:
         csec = os.environ.get("GINI_GOOGLE_CLIENT_SECRET", "").strip()
         return bool(cid and csec)
 
-    def begin_google_oauth(self, redirect_uri: str, mode: str = "login") -> str:
+    def begin_google_oauth(
+        self,
+        redirect_uri: str,
+        mode: str = "login",
+        guest_user_id: str = "",
+        guest_token: str = "",
+    ) -> str:
         client_id = os.environ.get("GINI_GOOGLE_CLIENT_ID", "").strip()
         client_secret = os.environ.get("GINI_GOOGLE_CLIENT_SECRET", "").strip()
         if not client_id or not client_secret:
@@ -136,6 +142,8 @@ class AuthStore:
                 "verifier": verifier,
                 "redirect_uri": redirect_uri,
                 "mode": clean_mode,
+                "guest_user_id": guest_user_id or "",
+                "guest_token": guest_token or "",
                 "expires_at": now + 300,
             }
 
@@ -161,7 +169,7 @@ class AuthStore:
             entry = self._oauth_states.get(state)
         return entry.get("mode", "login") if entry else "login"
 
-    def finish_google_oauth(self, code: str, state: str) -> Tuple[str, dict]:
+    def finish_google_oauth(self, code: str, state: str) -> Tuple[str, dict, str]:
         client_id = os.environ.get("GINI_GOOGLE_CLIENT_ID", "").strip()
         client_secret = os.environ.get("GINI_GOOGLE_CLIENT_SECRET", "").strip()
         if not client_id or not client_secret:
@@ -252,8 +260,13 @@ class AuthStore:
                 row = self._conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
             user = self._row_to_user(row)
 
-        session_token = self._issue_session(user["id"])
-        return session_token, user
+        guest_uid = str(entry.get("guest_user_id") or "").strip()
+        guest_tok = str(entry.get("guest_token") or "").strip()
+        if guest_tok:
+            self.revoke_token(guest_tok)
+
+        session_token = self._issue_session(user["id"], is_guest=False)
+        return session_token, user, (guest_uid if guest_uid and guest_uid != user["id"] else "")
 
     def update_username(self, user_id: str, username: str) -> dict:
         clean = re.sub(r"\s+", " ", (username or "").strip())
@@ -270,8 +283,35 @@ class AuthStore:
             row = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return self._row_to_user(row)
 
-    # ── Opaque HttpOnly Sessions ─────────────────────────────────────────────
-    def _issue_session(self, user_id: str) -> str:
+    # ── Guest Accounts & Opaque HttpOnly Sessions ────────────────────────────
+    def create_guest(self, name: str) -> Tuple[str, dict]:
+        clean = re.sub(r"\s+", " ", (name or "").strip())
+        if len(clean) < 2 or len(clean) > 40:
+            raise ValueError("Please enter your name (2 to 40 characters).")
+        guest_id = "guest_" + secrets.token_hex(8)
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO users (id, email, phone, name, password_hash, is_guest, created_at, google_sub, auth_provider, username_set)
+                VALUES (?, NULL, NULL, ?, '', 1, ?, NULL, 'guest', 1)
+                """,
+                (guest_id, clean, now),
+            )
+            self._conn.commit()
+            row = self._conn.execute("SELECT * FROM users WHERE id = ?", (guest_id,)).fetchone()
+        token = self._issue_session(guest_id, is_guest=True)
+        return token, self._row_to_user(row)
+
+    def delete_guest_user(self, guest_user_id: str) -> None:
+        if not guest_user_id or not guest_user_id.startswith("guest_"):
+            return
+        with self._lock:
+            self._conn.execute("DELETE FROM auth_sessions WHERE user_id = ?", (guest_user_id,))
+            self._conn.execute("DELETE FROM users WHERE id = ? AND is_guest = 1", (guest_user_id,))
+            self._conn.commit()
+
+    def _issue_session(self, user_id: str, is_guest: bool = False) -> str:
         token = secrets.token_urlsafe(32)
         now = datetime.now(timezone.utc)
         expires = now + timedelta(days=_SESSION_TTL_DAYS)
@@ -280,9 +320,9 @@ class AuthStore:
             self._conn.execute(
                 """
                 INSERT INTO auth_sessions (token_hash, user_id, is_guest, created_at, expires_at)
-                VALUES (?, ?, 0, ?, ?)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (_hash_token(token), user_id, now.isoformat(), expires.isoformat()),
+                (_hash_token(token), user_id, 1 if is_guest else 0, now.isoformat(), expires.isoformat()),
             )
             self._conn.commit()
         return token
@@ -297,7 +337,7 @@ class AuthStore:
                 "SELECT user_id, is_guest, expires_at FROM auth_sessions WHERE token_hash = ?",
                 (th,),
             ).fetchone()
-            if not sess or sess["is_guest"]:
+            if not sess:
                 return None
             if sess["expires_at"] <= now_iso:
                 self._conn.execute("DELETE FROM auth_sessions WHERE token_hash = ?", (th,))
@@ -322,15 +362,16 @@ class AuthStore:
     @staticmethod
     def _row_to_user(row: sqlite3.Row) -> dict:
         keys = row.keys()
-        provider = row["auth_provider"] if "auth_provider" in keys else "google"
+        is_guest = bool(row["is_guest"]) if "is_guest" in keys else False
+        provider = row["auth_provider"] if "auth_provider" in keys else ("guest" if is_guest else "google")
         uname_set = bool(row["username_set"]) if "username_set" in keys else bool(row["name"])
-        fallback = row["email"].split("@")[0] if row["email"] else "User"
+        fallback = "Guest" if is_guest else (row["email"].split("@")[0] if row["email"] else "User")
         return {
             "id": row["id"],
             "email": row["email"],
             "name": row["name"] or fallback,
-            "is_guest": False,
+            "is_guest": is_guest,
             "auth_provider": provider,
             "username_set": uname_set,
-            "needs_username": (provider != "google") and (not uname_set),
+            "needs_username": (provider not in ("google", "guest")) and (not uname_set),
         }

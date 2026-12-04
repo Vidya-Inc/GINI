@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
+from auth_store import AuthStore
 from memory_store import MemoryStore
 from versioning import (
     check_github_release,
@@ -202,6 +203,54 @@ class UpdaterAndVersioningTests(unittest.TestCase):
                 txt = p.read_text(encoding="utf-8", errors="replace")
                 for pat in secret_patterns:
                     self.assertIsNone(pat.search(txt), f"Secret-like pattern matched in {p}")
+
+    def test_9_named_guest_and_full_migration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tp = Path(tmp)
+            db = tp / "gini.db"
+            users = tp / "users"
+            auth = AuthStore(db)
+            mem = MemoryStore(db, users_dir=users)
+            try:
+                with self.assertRaises(ValueError):
+                    auth.create_guest(" ")
+
+                g_tok, guest = auth.create_guest("Anmol Guest")
+                self.assertTrue(guest["is_guest"])
+                self.assertEqual(guest["name"], "Anmol Guest")
+                self.assertEqual(auth.verify_token(g_tok)["name"], "Anmol Guest")
+
+                gid = guest["id"]
+                sid = mem.get_or_create_session(gid, None)
+                mem.add_turn(sid, "user", "I live in Jaipur and I am building GINI.")
+                mem.learn_from_message(gid, "I live in Jaipur and I am building GINI.", account_name="Anmol Guest")
+                self.assertEqual(len(mem.list_user_chats(gid)), 1)
+
+                os.environ.setdefault("GINI_GOOGLE_CLIENT_ID", "test-cid")
+                os.environ.setdefault("GINI_GOOGLE_CLIENT_SECRET", "test-csec")
+                url = auth.begin_google_oauth(
+                    "http://127.0.0.1:3000/api/auth/google/callback",
+                    mode="signup",
+                    guest_user_id=gid,
+                    guest_token=g_tok,
+                )
+                self.assertIn("accounts.google.com", url)
+
+                uid = "usr_migrated_google"
+                stats = mem.migrate_user_data(gid, uid)
+                auth.revoke_token(g_tok)
+                auth.delete_guest_user(gid)
+
+                self.assertEqual(stats["sessions_moved"], 1)
+                self.assertGreaterEqual(stats["facts_moved"], 2)
+                self.assertEqual(mem.list_user_chats(gid), [])
+                self.assertEqual(len(mem.list_user_chats(uid)), 1)
+                self.assertIn("Jaipur", mem.build_user_memory_context(uid))
+                self.assertIsNone(auth.verify_token(g_tok))
+                self.assertFalse((users / gid).exists())
+            finally:
+                auth.close()
+                mem.close()
 
 
 if __name__ == "__main__":

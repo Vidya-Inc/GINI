@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import sqlite3
 import threading
 import uuid
@@ -489,6 +490,68 @@ class MemoryStore:
             self._conn.commit()
             self._sync_vault_unlocked(user_id, clear_topics=True)
             return cur.rowcount
+
+    def migrate_user_data(self, from_user_id: str, to_user_id: str) -> dict:
+        """Transfer all chats, facts, and recent memory topics from a guest ID into a login account."""
+        src = (from_user_id or "").strip()
+        dst = (to_user_id or "").strip()
+        if not src or not dst or src == dst:
+            return {"sessions_moved": 0, "facts_moved": 0}
+
+        with self._lock:
+            cur_sess = self._conn.execute(
+                "UPDATE sessions SET user_id = ? WHERE user_id = ?",
+                (dst, src),
+            )
+            sessions_moved = int(cur_sess.rowcount or 0)
+
+            src_facts = self._conn.execute(
+                "SELECT category, topic, value, added_at FROM facts WHERE user_id = ?",
+                (src,),
+            ).fetchall()
+            facts_moved = 0
+            for f in src_facts:
+                res = self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO facts (user_id, category, topic, value, added_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (dst, f["category"], f["topic"], f["value"], f["added_at"]),
+                )
+                if res.rowcount:
+                    facts_moved += 1
+            self._conn.execute("DELETE FROM facts WHERE user_id = ?", (src,))
+
+            # Merge recent_topics from source vault into destination vault before deleting guest folder
+            src_vault = self._read_vault_unlocked(src)
+            dst_vault = self._read_vault_unlocked(dst)
+            merged_topics = list(dst_vault.get("recent_topics") or [])
+            seen = {str(t.get("summary", "")).lower() for t in merged_topics}
+            for t in src_vault.get("recent_topics") or []:
+                summary = str(t.get("summary", "")).strip()
+                if summary and summary.lower() not in seen:
+                    merged_topics.append(t)
+                    seen.add(summary.lower())
+            merged_topics = merged_topics[:8]
+
+            self._conn.commit()
+
+            # Write destination vault cleanly preserving merged topics
+            dst_vault_path = self._user_vault_path(dst)
+            if not dst_vault_path.is_file():
+                self._sync_vault_unlocked(dst)
+            dst_data = self._read_vault_unlocked(dst)
+            dst_data["recent_topics"] = merged_topics
+            tmp = dst_vault_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(dst_data, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, dst_vault_path)
+            self._sync_vault_unlocked(dst)
+
+            src_dir = self.users_dir / _safe_user_folder(src)
+            if src_dir.is_dir():
+                shutil.rmtree(src_dir, ignore_errors=True)
+
+        return {"sessions_moved": sessions_moved, "facts_moved": facts_moved}
 
     @staticmethod
     def _derive_topic(text: str) -> str:

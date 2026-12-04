@@ -1463,6 +1463,36 @@ html.snow-active .composer-snow-cap {
   margin-top: 10px;
 }
 
+.guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 18px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid rgba(201, 100, 66, 0.25);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.guest-banner-text {
+  color: var(--text);
+}
+
+.guest-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .guest-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* ── Responsive ──────────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {

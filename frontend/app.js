@@ -6,6 +6,7 @@
   const STORAGE_SETTINGS = "gini_frontend_settings_v1";
   const STORAGE_THEME = "gini_frontend_theme_v1";
   const STORAGE_AUTH_USER = "gini_frontend_auth_user_v1";
+  const STORAGE_LAST_GUEST_ID = "gini_last_guest_id_v1";
 
   const defaultApiBase =
     window.location.protocol === "file:" ? "http://127.0.0.1:8000" : "/api";
@@ -70,6 +71,12 @@
   const accountAvatar = $("accountAvatar");
   const accountName = $("accountName");
   const accountSub = $("accountSub");
+  const guestBanner = $("guestBanner");
+  const guestBannerText = $("guestBannerText");
+  const guestLoginBtn = $("guestLoginBtn");
+  const guestSignupBtn = $("guestSignupBtn");
+  const guestDismissBtn = $("guestDismissBtn");
+  let guestBannerDismissed = false;
   const settingsModal = $("settingsModal");
   const settingsForm = $("settingsForm");
   const settingApiBase = $("settingApiBase");
@@ -102,7 +109,7 @@
     const h = new Date().getHours();
     const part = getTimeGreeting(h);
     const u = state.auth.user;
-    const uname = u && !u.is_guest && u.name ? u.name.trim() : "";
+    const uname = u && u.name ? u.name.trim() : "";
     emptyGreeting.textContent = uname ? `${part}, ${uname}.` : `${part}. How can I help?`;
   }
 
@@ -317,17 +324,32 @@
 
   function renderAccount() {
     const u = state.auth.user;
-    if (!u || u.is_guest) {
+    if (!u) {
       accountAvatar.textContent = "G";
       accountName.textContent = "Sign in";
       accountSub.textContent = "Continue with Google";
       logoutBtn.hidden = true;
+      if (guestBanner) guestBanner.hidden = true;
+    } else if (u.is_guest) {
+      const label = (u.name || "Guest").trim();
+      accountAvatar.textContent = label.charAt(0).toUpperCase() || "G";
+      accountName.textContent = label;
+      accountSub.textContent = "Guest · Log in or sign up";
+      logoutBtn.hidden = false;
+      if (guestBanner) {
+        if (guestBannerText) {
+          guestBannerText.textContent =
+            `Hi ${label}, you're using GINI as a Guest. Kindly log in or sign up to transfer & save your chats permanently.`;
+        }
+        guestBanner.hidden = guestBannerDismissed;
+      }
     } else {
       const label = u.name || u.email || u.phone || "Account";
       accountAvatar.textContent = label.trim().charAt(0).toUpperCase() || "U";
       accountName.textContent = label;
       accountSub.textContent = u.email || u.phone || "Signed in";
       logoutBtn.hidden = false;
+      if (guestBanner) guestBanner.hidden = true;
     }
   }
 
@@ -342,11 +364,24 @@
       goToAuthPage(`login.html?auth_error=${encodeURIComponent(urlError)}`);
       return;
     }
+    if (params.get("migrated") === "1") {
+      history.replaceState({}, "", window.location.pathname);
+    }
     try {
       const res = await fetch(apiUrl("/auth/me"), { credentials: "same-origin" });
       if (res.ok) {
         const data = await res.json();
         if (data?.user) {
+          if (data.user.is_guest) {
+            localStorage.setItem(STORAGE_LAST_GUEST_ID, data.user.id);
+          } else {
+            const oldGuest = localStorage.getItem(STORAGE_LAST_GUEST_ID);
+            if (oldGuest && oldGuest !== data.user.id) {
+              localStorage.removeItem(chatsStorageKey(oldGuest));
+              localStorage.removeItem(activeChatStorageKey(oldGuest));
+              localStorage.removeItem(STORAGE_LAST_GUEST_ID);
+            }
+          }
           saveAuthUser(data.user);
           if (data.user.needs_username) {
             goToAuthPage("login.html?step=username");
@@ -1039,6 +1074,12 @@
     clearMemoryBtn.addEventListener("click", clearMemories);
     openSettingsBtn.addEventListener("click", openSettingsModal);
     openAuthBtn.addEventListener("click", () => goToAuthPage("login.html"));
+    guestLoginBtn?.addEventListener("click", () => goToAuthPage("login.html"));
+    guestSignupBtn?.addEventListener("click", () => goToAuthPage("signup.html"));
+    guestDismissBtn?.addEventListener("click", () => {
+      guestBannerDismissed = true;
+      if (guestBanner) guestBanner.hidden = true;
+    });
     logoutBtn.addEventListener("click", logoutUser);
 
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {

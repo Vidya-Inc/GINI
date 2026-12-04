@@ -47,6 +47,8 @@
             <p class="auth-subtitle">Sign up with Google to get your own private GINI chats and persistent memory.</p>
           </div>
 
+          <div class="dev-otp-note" id="guestNoticeBanner" style="margin-bottom: 14px;" hidden></div>
+
           <div class="auth-provider-stack">
             <button type="button" class="auth-oauth-btn" id="googleAuthBtn">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -94,7 +96,33 @@
           <p class="auth-switch-row">
             Already have an account? <a href="login.html" class="auth-switch-link">Log in</a>
           </p>
+          <button type="button" class="auth-guest-link" id="tryGuestBtn">Try as Guest</button>
         </div>
+
+        <form class="settings-form" id="guestNameForm" hidden>
+          <div class="auth-logo-wrap">
+            <div class="emblem auth-emblem-lg" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </div>
+            <h2 class="auth-title">Try GINI as Guest</h2>
+            <p class="auth-subtitle">Enter your name to start chatting. You can log in or sign up anytime to keep your history.</p>
+          </div>
+          <label class="field">
+            <input
+              type="text"
+              id="guestNameInput"
+              maxlength="40"
+              placeholder="Enter your name"
+              autocomplete="name"
+            />
+          </label>
+          <div class="auth-error" id="guestNameError" hidden></div>
+          <button type="submit" class="btn-primary auth-continue-btn" id="guestSubmitBtn">Continue as Guest</button>
+          <button type="button" class="auth-guest-link" id="backFromGuestBtn">Back to Google Sign-Up</button>
+        </form>
 
         <form class="settings-form" id="usernameSetupForm" hidden>
           <div class="auth-logo-wrap">

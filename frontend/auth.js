@@ -4,6 +4,7 @@
   const STORAGE_THEME = "gini_frontend_theme_v1";
   const STORAGE_SETTINGS = "gini_frontend_settings_v1";
   const STORAGE_AUTH_USER = "gini_frontend_auth_user_v1";
+  const STORAGE_LAST_GUEST_ID = "gini_last_guest_id_v1";
 
   const pageMode = document.body.dataset.authPage === "signup" ? "signup" : "login";
   const defaultApiBase =
@@ -13,7 +14,15 @@
   const themeToggleBtn = $("themeToggleBtn");
   const authStep1 = $("authStep1");
   const googleAuthBtn = $("googleAuthBtn");
+  const tryGuestBtn = $("tryGuestBtn");
   const authError = $("authError");
+  const guestNoticeBanner = $("guestNoticeBanner");
+
+  const guestNameForm = $("guestNameForm");
+  const guestNameInput = $("guestNameInput");
+  const guestNameError = $("guestNameError");
+  const guestSubmitBtn = $("guestSubmitBtn");
+  const backFromGuestBtn = $("backFromGuestBtn");
 
   const desktopSetupCard = $("desktopSetupCard");
   const desktopRemoteForm = $("desktopRemoteForm");
@@ -64,6 +73,9 @@
   function saveUserAndFinish(user) {
     if (user) {
       localStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(user));
+      if (user.is_guest && user.id) {
+        localStorage.setItem(STORAGE_LAST_GUEST_ID, user.id);
+      }
     }
     window.location.replace("/");
   }
@@ -71,11 +83,16 @@
   function showStep(step) {
     authStep1.hidden = step !== 1;
     usernameSetupForm.hidden = step !== 2;
+    if (guestNameForm) guestNameForm.hidden = step !== 3;
     authError.hidden = true;
     usernameError.hidden = true;
+    if (guestNameError) guestNameError.hidden = true;
     if (step === 2) {
       usernameInput.value = "";
       usernameInput.focus();
+    } else if (step === 3 && guestNameInput) {
+      guestNameInput.value = "";
+      guestNameInput.focus();
     }
   }
 
@@ -137,10 +154,49 @@
           } else {
             saveUserAndFinish(user);
           }
+          return;
+        }
+        if (user && user.is_guest && guestNoticeBanner) {
+          guestNoticeBanner.textContent =
+            `Signed in as Guest (${user.name}). Log in or sign up with Google below to transfer all your guest chats and memories.`;
+          guestNoticeBanner.hidden = false;
         }
       }
     } catch {
       // stay on auth page
+    }
+  }
+
+  async function submitGuestName(e) {
+    e.preventDefault();
+    if (!guestNameError || !guestNameInput || !guestSubmitBtn) return;
+    guestNameError.hidden = true;
+    const name = guestNameInput.value.trim();
+    if (name.length < 2) {
+      guestNameError.textContent = "Please enter your name (at least 2 characters).";
+      guestNameError.hidden = false;
+      return;
+    }
+    guestSubmitBtn.disabled = true;
+    try {
+      const res = await fetch(apiUrl("/auth/guest"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) {
+        guestNameError.textContent = data.detail || "Could not start Guest session.";
+        guestNameError.hidden = false;
+        return;
+      }
+      saveUserAndFinish(data.user);
+    } catch {
+      guestNameError.textContent = "Server unreachable right now. Please try again.";
+      guestNameError.hidden = false;
+    } finally {
+      guestSubmitBtn.disabled = false;
     }
   }
 
@@ -191,6 +247,10 @@
       }
       window.location.href = target;
     });
+
+    tryGuestBtn?.addEventListener("click", () => showStep(3));
+    backFromGuestBtn?.addEventListener("click", () => showStep(1));
+    guestNameForm?.addEventListener("submit", submitGuestName);
 
     desktopRemoteForm?.addEventListener("submit", async (e) => {
       e.preventDefault();

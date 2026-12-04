@@ -577,7 +577,7 @@ class GiniServerHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, {"user": user})
         elif path == "/auth/providers":
-            self._send_json(200, {"google": AUTH.google_configured()})
+            self._send_json(200, {"google": AUTH.google_configured(), "guest": True})
         elif path == "/auth/google/start":
             if not _AUTH_LIMITER.allow(self._client_ip()):
                 self._send_json(429, {"detail": "Too many auth requests. Please wait a minute."}, extra_headers={"Retry-After": "60"})
@@ -585,8 +585,16 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(parsed.query)
             mode = "signup" if (qs.get("mode") or [""])[0] == "signup" else "login"
             err_page = "/signup.html" if mode == "signup" else "/login.html"
+            cur_user, has_tok = self._resolve_auth_user()
+            guest_uid = cur_user["id"] if (has_tok and cur_user and cur_user.get("is_guest")) else ""
+            guest_tok = self._session_token() if guest_uid else ""
             try:
-                auth_url = AUTH.begin_google_oauth(self._google_redirect_uri(), mode=mode)
+                auth_url = AUTH.begin_google_oauth(
+                    self._google_redirect_uri(),
+                    mode=mode,
+                    guest_user_id=guest_uid,
+                    guest_token=guest_tok,
+                )
                 self._send_redirect(auth_url)
             except ValueError as exc:
                 if "application/json" in (self.headers.get("Accept") or ""):
@@ -611,9 +619,13 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             mode = AUTH.peek_oauth_mode(state)
             err_page = "/signup.html" if mode == "signup" else "/login.html"
             try:
-                token, _user = AUTH.finish_google_oauth(code, state)
+                token, user, guest_uid = AUTH.finish_google_oauth(code, state)
+                if guest_uid:
+                    STORE.migrate_user_data(guest_uid, user["id"])
+                    AUTH.delete_guest_user(guest_uid)
                 AUTH.clear_failures(ip)
-                self._send_redirect("/", set_cookie=self._cookie_header(token))
+                dest = "/?migrated=1" if guest_uid else "/"
+                self._send_redirect(dest, set_cookie=self._cookie_header(token))
             except ValueError as exc:
                 AUTH.record_failure(ip)
                 msg = urllib.parse.quote(str(exc))
@@ -700,6 +712,17 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             self._send_json(err_code, {"detail": detail})
             return
 
+        if self.path == "/auth/guest":
+            if not _AUTH_LIMITER.allow(self._client_ip()):
+                self._send_json(429, {"detail": "Too many attempts. Wait a minute."}, extra_headers={"Retry-After": "60"})
+                return
+            try:
+                token, user = AUTH.create_guest(str(payload.get("name", "")))
+                self._send_json(200, {"user": user}, set_cookie=self._cookie_header(token))
+            except ValueError as exc:
+                self._send_json(400, {"detail": str(exc)})
+            return
+
         if self.path == "/auth/logout":
             revoked = AUTH.revoke_token(self._session_token())
             self._send_json(200, {"logged_out": revoked}, set_cookie=self._cookie_header("", max_age=0))
@@ -757,7 +780,7 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             return
 
         user_id = auth_user["id"] if auth_user else (str(payload.get("user_id") or "default").strip() or "default")
-        acct_name = (auth_user.get("name") or "") if (auth_user and not auth_user.get("is_guest")) else ""
+        acct_name = (auth_user.get("name") or "") if auth_user else ""
         STORE.learn_from_message(user_id, latest_msg, account_name=acct_name)
         req_sid = payload.get("session_id")
         sid = STORE.get_or_create_session(user_id, str(req_sid) if req_sid else None)
