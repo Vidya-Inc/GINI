@@ -11,6 +11,7 @@ import json
 import os
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,7 +36,7 @@ DATA_DIR = Path(os.environ.get("GINI_DATA_DIR", str(BASE_DIR / "data")))
 def _load_env_file(env_file: Path) -> None:
     if not env_file.is_file():
         return
-    for line in env_file.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in env_file.read_text(encoding="utf-8-sig", errors="replace").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -496,6 +497,7 @@ class GiniServerHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         if set_cookie:
             self.send_header("Set-Cookie", set_cookie)
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def _google_redirect_uri(self) -> str:
@@ -537,7 +539,27 @@ class GiniServerHandler(BaseHTTPRequestHandler):
         self._send_security_headers()
         self.end_headers()
 
+    def _log_server_error(self, exc: Exception) -> None:
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            log_path = DATA_DIR / "server.log"
+            with log_path.open("a", encoding="utf-8") as f:
+                f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {self.command} {self.path}: {exc!r}\n")
+                f.write(traceback.format_exc() + "\n")
+        except Exception:
+            pass
+
     def do_GET(self) -> None:
+        try:
+            self._handle_get()
+        except Exception as exc:
+            self._log_server_error(exc)
+            try:
+                self._send_json(500, {"detail": f"Internal server error: {exc}"})
+            except Exception:
+                pass
+
+    def _handle_get(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -701,6 +723,16 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"detail": "Not found"})
 
     def do_DELETE(self) -> None:
+        try:
+            self._handle_delete()
+        except Exception as exc:
+            self._log_server_error(exc)
+            try:
+                self._send_json(500, {"detail": f"Internal server error: {exc}"})
+            except Exception:
+                pass
+
+    def _handle_delete(self) -> None:
         if not self._check_csrf_origin():
             self._send_json(403, {"detail": "Cross-origin request rejected"})
             return
@@ -742,6 +774,16 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"detail": "Not found"})
 
     def do_POST(self) -> None:
+        try:
+            self._handle_post()
+        except Exception as exc:
+            self._log_server_error(exc)
+            try:
+                self._send_json(500, {"detail": f"Internal server error: {exc}"})
+            except Exception:
+                pass
+
+    def _handle_post(self) -> None:
         if not self._check_csrf_origin():
             self._send_json(403, {"detail": "Cross-origin request rejected"})
             return

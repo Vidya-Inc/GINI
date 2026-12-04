@@ -15,6 +15,7 @@ venv/
 
 # Runtime databases, logs & secrets
 server/data/users/
+desktop/assets/oauth-defaults.json
 *.db
 *.db-journal
 *.sqlite*

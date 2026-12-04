@@ -1,7 +1,7 @@
 {
   "name": "GINI",
-  "version": "0.0.4",
-  "versionCode": 4,
+  "version": "0.0.5",
+  "versionCode": 5,
   "githubRepo": "Vidya-Inc/GINI",
   "androidApplicationId": "com.vidya.gini",
   "windowsAppId": "com.vidya.gini.desktop"

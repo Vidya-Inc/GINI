@@ -3,8 +3,10 @@
 Serves static files from frontend/ with security headers and proxies /api/* to
 the local GINI backend (default http://127.0.0.1:8000), streaming SSE chunks live.
 """
+import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from http import HTTPStatus
@@ -93,58 +95,70 @@ class GiniFrontendHandler(SimpleHTTPRequestHandler):
         for h_name in ("Content-Type", "Authorization", "Cookie", "Origin", "Accept"):
             if self.headers.get(h_name):
                 headers[h_name] = self.headers.get(h_name)
+        headers["Connection"] = "close"
         fwd_host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host")
         if fwd_host:
             headers["X-Forwarded-Host"] = fwd_host
         if self.headers.get("X-Forwarded-Proto"):
             headers["X-Forwarded-Proto"] = self.headers["X-Forwarded-Proto"]
 
-        req = urllib.request.Request(target, data=body, headers=headers, method=method)
-        try:
-            with _OPENER.open(req, timeout=180) as resp:
-                self.send_response(resp.status)
-                ctype = resp.headers.get("Content-Type", "application/json")
-                self.send_header("Content-Type", ctype)
-                self.send_header("Cache-Control", "no-store" if resp.status >= 300 else "no-cache")
-                if resp.headers.get("Location"):
-                    self.send_header("Location", resp.headers["Location"])
-                for sc in resp.headers.get_all("Set-Cookie") or []:
+        last_err = None
+        max_attempts = 2 if method == "GET" else 1
+        for attempt in range(max_attempts):
+            req = urllib.request.Request(target, data=body, headers=headers, method=method)
+            try:
+                with _OPENER.open(req, timeout=180) as resp:
+                    self.send_response(resp.status)
+                    ctype = resp.headers.get("Content-Type", "application/json")
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Cache-Control", "no-store" if resp.status >= 300 else "no-cache")
+                    if resp.headers.get("Location"):
+                        self.send_header("Location", resp.headers["Location"])
+                    for sc in resp.headers.get_all("Set-Cookie") or []:
+                        self.send_header("Set-Cookie", sc)
+                    self.end_headers()
+
+                    if "text/event-stream" in ctype:
+                        while True:
+                            line = resp.readline()
+                            if not line:
+                                break
+                            self.wfile.write(line)
+                            self.wfile.flush()
+                    else:
+                        while True:
+                            chunk = resp.read(8192)
+                            if not chunk:
+                                break
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                    return
+            except urllib.error.HTTPError as err:
+                payload = err.read()
+                self.send_response(err.code)
+                if err.headers.get("Location"):
+                    self.send_header("Location", err.headers["Location"])
+                if err.headers.get("Content-Type"):
+                    self.send_header("Content-Type", err.headers["Content-Type"])
+                if err.headers.get("Retry-After"):
+                    self.send_header("Retry-After", err.headers["Retry-After"])
+                for sc in err.headers.get_all("Set-Cookie") or []:
                     self.send_header("Set-Cookie", sc)
                 self.end_headers()
+                self.wfile.write(payload)
+                return
+            except Exception as exc:
+                last_err = exc
+                if attempt + 1 < max_attempts:
+                    time.sleep(0.15)
+                    continue
 
-                if "text/event-stream" in ctype:
-                    while True:
-                        line = resp.readline()
-                        if not line:
-                            break
-                        self.wfile.write(line)
-                        self.wfile.flush()
-                else:
-                    while True:
-                        chunk = resp.read(8192)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
-        except urllib.error.HTTPError as err:
-            payload = err.read()
-            self.send_response(err.code)
-            if err.headers.get("Location"):
-                self.send_header("Location", err.headers["Location"])
-            if err.headers.get("Content-Type"):
-                self.send_header("Content-Type", err.headers["Content-Type"])
-            if err.headers.get("Retry-After"):
-                self.send_header("Retry-After", err.headers["Retry-After"])
-            for sc in err.headers.get_all("Set-Cookie") or []:
-                self.send_header("Set-Cookie", sc)
-            self.end_headers()
-            self.wfile.write(payload)
-        except Exception as exc:
-            msg = f'{{"detail":"Local GINI LLM server unreachable at {LLM_SERVER_URL}: {exc}"}}'.encode("utf-8")
-            self.send_response(HTTPStatus.BAD_GATEWAY)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(msg)
+        msg = json.dumps({"detail": f"Local GINI LLM server unreachable at {LLM_SERVER_URL}: {last_err}"}).encode("utf-8")
+        self.send_response(HTTPStatus.BAD_GATEWAY)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(msg)))
+        self.end_headers()
+        self.wfile.write(msg)
 
     def log_message(self, format, *args):
         sys.stderr.write(f"[frontend] {format % args}\n")

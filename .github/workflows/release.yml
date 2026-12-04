@@ -99,9 +99,19 @@ jobs:
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          GINI_GOOGLE_CLIENT_ID: ${{ secrets.GINI_GOOGLE_CLIENT_ID }}
+          GINI_GOOGLE_CLIENT_SECRET: ${{ secrets.GINI_GOOGLE_CLIENT_SECRET }}
         run: |
-          npm install --no-audit --no-fund
-          npx electron-builder --win nsis --publish never
+          if ($env:GINI_GOOGLE_CLIENT_ID -and $env:GINI_GOOGLE_CLIENT_SECRET) {
+            $json = @{ clientId = $env:GINI_GOOGLE_CLIENT_ID; clientSecret = $env:GINI_GOOGLE_CLIENT_SECRET } | ConvertTo-Json
+            [System.IO.File]::WriteAllText((Join-Path (Get-Location) "assets\oauth-defaults.json"), $json, [System.Text.UTF8Encoding]::new($false))
+          }
+          try {
+            npm install --no-audit --no-fund
+            npx electron-builder --win nsis --publish never
+          } finally {
+            Remove-Item -Path "assets\oauth-defaults.json" -Force -ErrorAction SilentlyContinue
+          }
           if (-not (Test-Path "dist\GINI-Windows-Setup-v${{ needs.validate-and-test.outputs.version }}.exe")) {
             Write-Error "Expected Windows installer missing"
             exit 1

@@ -191,7 +191,23 @@ async function startLocalBackendAndFrontend() {
   fs.mkdirSync(docsDir, { recursive: true });
 
   const py = findPythonExe();
+  let defaultOAuth = {};
+  try {
+    const defPath = path.join(__dirname, "assets", "oauth-defaults.json");
+    if (fs.existsSync(defPath)) {
+      defaultOAuth = JSON.parse(fs.readFileSync(defPath, "utf-8").replace(/^\uFEFF/, "")) || {};
+    }
+  } catch {
+    defaultOAuth = {};
+  }
+
   const env = {
+    ...(defaultOAuth.clientId && defaultOAuth.clientSecret
+      ? {
+          GINI_GOOGLE_CLIENT_ID: String(defaultOAuth.clientId),
+          GINI_GOOGLE_CLIENT_SECRET: String(defaultOAuth.clientSecret),
+        }
+      : {}),
     ...process.env,
     GINI_HOST: "127.0.0.1",
     GINI_PORT: String(backendPort),
@@ -208,7 +224,7 @@ async function startLocalBackendAndFrontend() {
   frontendProc = spawn(py, [frontendScript], { cwd: path.join(root, "frontend"), env, stdio: "ignore" });
 
   const targetUrl = `http://127.0.0.1:${frontendPort}`;
-  await waitForHttp(`${targetUrl}/login`, 15000);
+  await waitForHttp(`${targetUrl}/api/health`, 15000);
   return targetUrl;
 }
 
