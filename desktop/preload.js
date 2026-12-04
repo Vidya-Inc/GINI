@@ -2,8 +2,6 @@
 
 const { contextBridge, ipcRenderer } = require("electron");
 
-const ALLOWED_EVENTS = new Set(["updater:state"]);
-
 contextBridge.exposeInMainWorld("giniDesktop", {
   platform: "windows",
   isPackaged: () => ipcRenderer.invoke("app:isPackaged"),
@@ -13,6 +11,7 @@ contextBridge.exposeInMainWorld("giniDesktop", {
   installUpdateAndRestart: () => ipcRenderer.invoke("updater:install"),
   getBackendConfig: () => ipcRenderer.invoke("backend:getConfig"),
   setBackendConfig: (cfg) => ipcRenderer.invoke("backend:setConfig", cfg),
+  saveLocalOAuthConfig: (cfg) => ipcRenderer.invoke("backend:saveOAuthConfig", cfg),
   openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
   onUpdaterState: (listener) => {
     if (typeof listener !== "function") return () => {};

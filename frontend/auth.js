@@ -15,6 +15,16 @@
   const googleAuthBtn = $("googleAuthBtn");
   const authError = $("authError");
 
+  const desktopSetupCard = $("desktopSetupCard");
+  const desktopRemoteForm = $("desktopRemoteForm");
+  const desktopRemoteUrl = $("desktopRemoteUrl");
+  const desktopOAuthForm = $("desktopOAuthForm");
+  const desktopGoogleClientId = $("desktopGoogleClientId");
+  const desktopGoogleClientSecret = $("desktopGoogleClientSecret");
+  const desktopCallbackHint = $("desktopCallbackHint");
+  const desktopSetupError = $("desktopSetupError");
+  const desktopSaveOAuthBtn = $("desktopSaveOAuthBtn");
+
   const usernameSetupForm = $("usernameSetupForm");
   const usernameInput = $("usernameInput");
   const usernameError = $("usernameError");
@@ -69,6 +79,36 @@
     }
   }
 
+  async function maybeRevealDesktopSetup(force = false) {
+    if (!window.giniDesktop || !desktopSetupCard) return;
+    if (desktopCallbackHint) {
+      desktopCallbackHint.textContent = `Authorized redirect URI: ${window.location.origin}/api/auth/google/callback`;
+    }
+    try {
+      const cfg = await window.giniDesktop.getBackendConfig();
+      if (cfg?.remoteUrl && desktopRemoteUrl) {
+        desktopRemoteUrl.value = cfg.remoteUrl;
+      }
+    } catch {
+      // ignore
+    }
+    if (force) {
+      desktopSetupCard.hidden = false;
+      return;
+    }
+    try {
+      const res = await fetch(apiUrl("/auth/providers"), { credentials: "same-origin" });
+      if (res.ok) {
+        const prov = await res.json();
+        if (prov && prov.google === false) {
+          desktopSetupCard.hidden = false;
+        }
+      }
+    } catch {
+      desktopSetupCard.hidden = false;
+    }
+  }
+
   async function checkExistingSession() {
     const params = new URLSearchParams(window.location.search);
     const urlError = params.get("auth_error");
@@ -76,12 +116,16 @@
       history.replaceState({}, "", window.location.pathname);
       authError.textContent = urlError;
       authError.hidden = false;
+      if (/not configured/i.test(urlError)) {
+        await maybeRevealDesktopSetup(true);
+      }
       return;
     }
     if (params.get("step") === "username") {
       showStep(2);
       return;
     }
+    await maybeRevealDesktopSetup(false);
     try {
       const res = await fetch(apiUrl("/auth/me"), { credentials: "same-origin" });
       if (res.ok) {
@@ -147,6 +191,46 @@
       }
       window.location.href = target;
     });
+
+    desktopRemoteForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!window.giniDesktop) return;
+      desktopSetupError.hidden = true;
+      const remoteUrl = (desktopRemoteUrl?.value || "").trim();
+      if (!/^https?:\/\//i.test(remoteUrl)) {
+        desktopSetupError.textContent = "Enter a valid http:// or https:// GINI server URL.";
+        desktopSetupError.hidden = false;
+        return;
+      }
+      try {
+        await window.giniDesktop.setBackendConfig({ mode: "remote", remoteUrl });
+      } catch (err) {
+        desktopSetupError.textContent = err?.message || "Could not connect to server.";
+        desktopSetupError.hidden = false;
+      }
+    });
+
+    desktopOAuthForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!window.giniDesktop) return;
+      desktopSetupError.hidden = true;
+      const clientId = (desktopGoogleClientId?.value || "").trim();
+      const clientSecret = (desktopGoogleClientSecret?.value || "").trim();
+      if (!clientId || !clientSecret) {
+        desktopSetupError.textContent = "Enter both Google Client ID and Client Secret.";
+        desktopSetupError.hidden = false;
+        return;
+      }
+      desktopSaveOAuthBtn.disabled = true;
+      try {
+        await window.giniDesktop.saveLocalOAuthConfig({ clientId, clientSecret });
+      } catch (err) {
+        desktopSetupError.textContent = err?.message || "Could not save Google OAuth settings.";
+        desktopSetupError.hidden = false;
+        desktopSaveOAuthBtn.disabled = false;
+      }
+    });
+
     usernameSetupForm?.addEventListener("submit", submitUsernameSetup);
   }
 

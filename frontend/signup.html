@@ -61,6 +61,36 @@
 
           <div class="auth-error" id="authError" style="margin-top: 14px;" hidden></div>
 
+          <div class="update-card" id="desktopSetupCard" style="margin-top: 14px;" hidden>
+            <div class="update-card-head">
+              <strong>Desktop Connection Setup</strong>
+            </div>
+            <p class="auth-subtitle" style="margin: 6px 0 10px; font-size: 12.5px;">
+              Connect to your hosted GINI server URL, or add your local Google OAuth credentials below.
+            </p>
+            <form class="settings-form" id="desktopRemoteForm" style="gap: 8px;">
+              <label class="field">
+                <span style="font-size: 12px;">Existing GINI Server URL</span>
+                <input type="url" id="desktopRemoteUrl" placeholder="https://your-server.ngrok-free.app" />
+              </label>
+              <button type="submit" class="btn-secondary btn-sm">Connect to Server</button>
+            </form>
+            <div class="auth-divider" style="margin: 12px 0;"><span>OR LOCAL GOOGLE OAUTH</span></div>
+            <form class="settings-form" id="desktopOAuthForm" style="gap: 8px;">
+              <label class="field">
+                <span style="font-size: 12px;">Google Client ID</span>
+                <input type="text" id="desktopGoogleClientId" placeholder="xxxx.apps.googleusercontent.com" />
+              </label>
+              <label class="field">
+                <span style="font-size: 12px;">Google Client Secret</span>
+                <input type="password" id="desktopGoogleClientSecret" placeholder="GOCSPX-..." />
+              </label>
+              <small id="desktopCallbackHint" style="color: var(--text-soft); font-size: 11.5px;"></small>
+              <div class="auth-error" id="desktopSetupError" hidden></div>
+              <button type="submit" class="btn-primary btn-sm" id="desktopSaveOAuthBtn">Save &amp; Restart Local Server</button>
+            </form>
+          </div>
+
           <p class="auth-switch-row">
             Already have an account? <a href="login.html" class="auth-switch-link">Log in</a>
           </p>

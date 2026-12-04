@@ -156,7 +156,26 @@ function stopLocalServers() {
   serverProc = null;
 }
 
+function probeLocalGini(url, timeoutMs = 1200) {
+  return new Promise((resolve) => {
+    const req = http.get(url, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on("error", () => resolve(false));
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
 async function startLocalBackendAndFrontend() {
+  // Reuse an already-running local GINI instance at :3000 if healthy (e.g. started via start_gini.bat)
+  if (await probeLocalGini("http://127.0.0.1:3000/api/version")) {
+    return "http://127.0.0.1:3000";
+  }
+
   const root = resourceRoot();
   const serverScript = path.join(root, "server", "app.py");
   const frontendScript = path.join(root, "frontend", "serve.py");
@@ -165,8 +184,8 @@ async function startLocalBackendAndFrontend() {
     throw new Error("Local GINI server files not found in application bundle.");
   }
 
-  const backendPort = await pickFreePort(18000);
-  const frontendPort = await pickFreePort(13000);
+  const backendPort = await pickFreePort(8000);
+  const frontendPort = await pickFreePort(3000);
   const userDataDir = path.join(app.getPath("userData"), "data");
   const docsDir = path.join(userDataDir, "documents");
   fs.mkdirSync(docsDir, { recursive: true });
@@ -191,6 +210,30 @@ async function startLocalBackendAndFrontend() {
   const targetUrl = `http://127.0.0.1:${frontendPort}`;
   await waitForHttp(`${targetUrl}/login`, 15000);
   return targetUrl;
+}
+
+function saveUserDataOAuthEnv(clientId, clientSecret) {
+  const cleanId = String(clientId || "").trim();
+  const cleanSec = String(clientSecret || "").trim();
+  if (!cleanId || !cleanSec) {
+    throw new Error("Both Google Client ID and Client Secret are required.");
+  }
+  const userDataDir = path.join(app.getPath("userData"), "data");
+  fs.mkdirSync(userDataDir, { recursive: true });
+  const envFile = path.join(userDataDir, ".env");
+  const kept = [];
+  if (fs.existsSync(envFile)) {
+    for (const line of fs.readFileSync(envFile, "utf-8").split(/\r?\n/)) {
+      if (line.startsWith("GINI_GOOGLE_CLIENT_ID=") || line.startsWith("GINI_GOOGLE_CLIENT_SECRET=")) {
+        continue;
+      }
+      if (line.trim()) kept.push(line);
+    }
+  }
+  kept.push(`GINI_GOOGLE_CLIENT_ID=${cleanId}`);
+  kept.push(`GINI_GOOGLE_CLIENT_SECRET=${cleanSec}`);
+  fs.writeFileSync(envFile, kept.join("\n") + "\n", "utf-8");
+  return envFile;
 }
 
 function broadcastUpdaterState(patch) {
@@ -289,7 +332,11 @@ async function createWindow() {
     },
   });
 
-  // Open external links & Google OAuth safely in default browser or allow local navigation
+  // Strip Electron token from UA so Google OAuth does not block embedded window navigation
+  const cleanUa = mainWindow.webContents.getUserAgent().replace(/\s*Electron\/[^\s]+/gi, "");
+  mainWindow.webContents.setUserAgent(cleanUa);
+
+  // Open external links & GitHub releases safely in default browser; allow Google OAuth + configured server inside window
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) {
       shell.openExternal(url);
@@ -380,7 +427,31 @@ ipcMain.handle("updater:install", async () => {
 ipcMain.handle("backend:getConfig", () => loadDesktopConfig());
 ipcMain.handle("backend:setConfig", async (_e, cfg) => {
   const saved = saveDesktopConfig(cfg);
+  if (saved.mode === "remote" && saved.remoteUrl) {
+    stopLocalServers();
+    activeFrontendUrl = saved.remoteUrl;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await mainWindow.loadURL(activeFrontendUrl);
+    }
+  } else {
+    stopLocalServers();
+    activeFrontendUrl = await startLocalBackendAndFrontend();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      await mainWindow.loadURL(activeFrontendUrl);
+    }
+  }
   return saved;
+});
+
+ipcMain.handle("backend:saveOAuthConfig", async (_e, cfg) => {
+  saveUserDataOAuthEnv(cfg?.clientId, cfg?.clientSecret);
+  saveDesktopConfig({ mode: "local", remoteUrl: "" });
+  stopLocalServers();
+  activeFrontendUrl = await startLocalBackendAndFrontend();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    await mainWindow.loadURL(`${activeFrontendUrl}/login`);
+  }
+  return { ok: true, url: activeFrontendUrl };
 });
 
 ipcMain.handle("app:openExternal", (_e, url) => {

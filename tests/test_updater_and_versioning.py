@@ -30,8 +30,8 @@ class UpdaterAndVersioningTests(unittest.TestCase):
 
     def test_1_fresh_version_consistency(self):
         info = get_version_info()
-        self.assertEqual(info["version"], "1.0.0")
-        self.assertEqual(info["versionCode"], 10000)
+        self.assertRegex(info["version"], r"^\d+\.\d+\.\d+$")
+        self.assertEqual(info["versionCode"], compute_version_code(info["version"]))
         self.assertEqual(compute_version_code("1.0.0"), 10000)
         self.assertEqual(compute_version_code("1.2.3"), 10203)
 
@@ -41,6 +41,9 @@ class UpdaterAndVersioningTests(unittest.TestCase):
 
         gradle_text = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn("../version.json", gradle_text)
+
+        app_text = (ROOT / "server" / "app.py").read_text(encoding="utf-8")
+        self.assertIn('_load_env_file(DATA_DIR / ".env")', app_text)
 
     def test_2_detect_newer_stable_release_and_checksums(self):
         apk_bytes = b"simulated-android-apk-v1.1.0"

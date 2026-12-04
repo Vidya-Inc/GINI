@@ -29,10 +29,10 @@ from memory_store import MemoryStore, try_memory_intent
 from versioning import check_github_release, get_version_info
 
 BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("GINI_DATA_DIR", str(BASE_DIR / "data")))
 
 
-def _load_local_env() -> None:
-    env_file = BASE_DIR / ".env"
+def _load_env_file(env_file: Path) -> None:
     if not env_file.is_file():
         return
     for line in env_file.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -43,9 +43,10 @@ def _load_local_env() -> None:
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-_load_local_env()
+# Load persistent user data .env first (survives desktop app upgrades), then repo server/.env
+_load_env_file(DATA_DIR / ".env")
+_load_env_file(BASE_DIR / ".env")
 
-DATA_DIR = Path(os.environ.get("GINI_DATA_DIR", str(BASE_DIR / "data")))
 DOCS_DIR = Path(os.environ.get("GINI_DOCS_DIR", str(DATA_DIR / "documents")))
 DB_PATH = Path(os.environ.get("GINI_DB_PATH", str(DATA_DIR / "gini.db")))
 
