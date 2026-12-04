@@ -1,7 +1,7 @@
 {
   "name": "gini-desktop",
   "productName": "GINI",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "GINI desktop application for Windows with automatic GitHub Releases updates.",
   "main": "main.js",
   "private": true,

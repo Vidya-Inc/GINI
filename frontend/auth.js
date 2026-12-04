@@ -73,14 +73,14 @@
     localStorage.setItem(STORAGE_THEME, next);
   }
 
-  function saveUserAndFinish(user) {
+  function saveUserAndFinish(user, migrated = false) {
     if (user) {
       localStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(user));
       if (user.is_guest && user.id) {
         localStorage.setItem(STORAGE_LAST_GUEST_ID, user.id);
       }
     }
-    window.location.replace("/");
+    window.location.replace(migrated ? "/?migrated=1" : "/");
   }
 
   function showStep(step) {
@@ -124,10 +124,6 @@
       if (res.ok) {
         const prov = await res.json();
         googleConfigured = Boolean(prov?.google);
-        if (!googleConfigured && googleAuthBtn) {
-          const span = googleAuthBtn.querySelector("span");
-          if (span) span.textContent = "Google Sign-In (Setup Required)";
-        }
       }
     } catch {
       googleConfigured = null;
@@ -166,7 +162,7 @@
         }
         if (user && user.is_guest && guestNoticeBanner) {
           guestNoticeBanner.textContent =
-            `Signed in as Guest (${user.name}). Log in or sign up with Google below to transfer all your guest chats and memories.`;
+            `Signed in as Guest (${user.name}). Sign in with Google below to transfer all your guest chats and memories.`;
           guestNoticeBanner.hidden = false;
         }
       }
@@ -247,15 +243,19 @@
         if (window.giniDesktop) {
           await maybeRevealDesktopSetup(true);
           authError.textContent =
-            "Google Sign-In is not configured on this app yet. Add Google OAuth keys or connect to a hosted GINI server below, or click Continue as Guest.";
+            "Google Sign-In is not configured on this app yet. Add Google OAuth keys or connect to a hosted GINI server below" +
+            (pageMode === "login" ? ", or click Continue as Guest." : ".");
         } else {
           authError.textContent =
-            "Google Sign-In is not configured on this server yet. Click Continue as Guest below to start chatting.";
+            pageMode === "login"
+              ? "Google Sign-In is not configured on this server yet. Click Continue as Guest below."
+              : "Google Sign-In is not configured on this server yet.";
         }
         authError.hidden = false;
         return;
       }
-      const target = new URL(apiUrl(`/auth/google/start?mode=${pageMode}`), window.location.href).href;
+      const clientParam = window.GiniAndroid ? "&client=android" : "";
+      const target = new URL(apiUrl(`/auth/google/start?mode=${pageMode}${clientParam}`), window.location.href).href;
       if (window.top && window.top !== window.self) {
         try {
           window.top.location.href = target;

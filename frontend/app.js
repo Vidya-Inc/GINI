@@ -327,7 +327,7 @@
     if (!u) {
       accountAvatar.textContent = "G";
       accountName.textContent = "Sign in";
-      accountSub.textContent = "Continue with Google";
+      accountSub.textContent = "Google or Guest";
       logoutBtn.hidden = true;
       if (guestBanner) guestBanner.hidden = true;
     } else if (u.is_guest) {

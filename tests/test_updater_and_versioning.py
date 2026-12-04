@@ -252,6 +252,33 @@ class UpdaterAndVersioningTests(unittest.TestCase):
                 auth.close()
                 mem.close()
 
+    def test_10_local_password_auth_and_mobile_handoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tp = Path(tmp)
+            db = tp / "gini.db"
+            auth = AuthStore(db)
+            try:
+                tok, usr = auth.register_local("Anmol", "anmol_user", "secret123")
+                self.assertEqual(usr["auth_provider"], "local")
+                self.assertEqual(usr["name"], "Anmol")
+                self.assertEqual(auth.verify_token(tok)["id"], usr["id"])
+
+                with self.assertRaises(ValueError):
+                    auth.login_local("anmol_user", "wrongpass")
+                with self.assertRaises(ValueError):
+                    auth.register_local("Dup", "anmol_user", "secret123")
+
+                tok2, usr2 = auth.login_local("anmol_user", "secret123")
+                self.assertEqual(usr2["id"], usr["id"])
+                self.assertEqual(auth.verify_token(tok2)["id"], usr["id"])
+
+                otc = auth.create_mobile_handoff(tok2, migrated=True)
+                claimed = auth.consume_mobile_handoff(otc)
+                self.assertEqual(claimed, (tok2, True))
+                self.assertIsNone(auth.consume_mobile_handoff(otc))
+            finally:
+                auth.close()
+
 
 if __name__ == "__main__":
     unittest.main()

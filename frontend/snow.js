@@ -56,6 +56,28 @@
     }
   }
 
+  let edgeSpawnTimer = 0;
+
+  function createShoulderDrop(cRect, side, startAngle = 0) {
+    // side: -1 = slips off left edge, +1 = slips off right edge
+    const radius = Math.min(28, cRect.height * 0.5);
+    const cornerCx = side < 0 ? cRect.left + radius : cRect.right - radius;
+    const cornerCy = cRect.top + radius;
+    return {
+      state: startAngle > 0 ? "corner" : "slide",
+      side,
+      x: cornerCx + side * (startAngle > 0 ? Math.sin(startAngle) * radius : -(6 + Math.random() * Math.min(48, cRect.width * 0.14))),
+      y: cRect.top - 0.5,
+      r: 1.45 + Math.random() * 1.45,
+      vx: side * (0.25 + Math.random() * 0.45),
+      vy: 0,
+      angle: startAngle,
+      angVel: 0.032 + Math.random() * 0.025,
+      alpha: 0.55 + Math.random() * 0.35,
+      cornerOffset: (Math.random() - 0.3) * 2.2,
+    };
+  }
+
   function createFlake(randomY = false) {
     const depth = 0.4 + Math.random() * 0.9;
     return {
@@ -84,7 +106,7 @@
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     const radiusSq = 135 * 135;
     const composer = document.getElementById("composerBox");
-    const cRect = composer ? composer.getBoundingClientRect() : null;
+    const cRect = composer && composer.offsetParent !== null ? composer.getBoundingClientRect() : null;
 
     for (let i = 0; i < particles.length; i++) {
       const f = particles[i];
@@ -109,23 +131,22 @@
       f.x += f.vx + Math.sin(f.phase) * f.swayAmp + f.liftVx;
       f.y += f.vy + f.liftVy;
 
-      // Land gently onto the thin snow layer on top of the composer box
+      // Flakes landing on the top rim of the composer slide gently toward the nearest side and spill off
       if (
         cRect &&
         f.vy + f.liftVy > 0.1 &&
-        f.x >= cRect.left + 16 &&
-        f.x <= cRect.right - 16 &&
+        f.x >= cRect.left + 8 &&
+        f.x <= cRect.right - 8 &&
         f.y >= cRect.top - 4 &&
-        f.y <= cRect.top + 4
+        f.y <= cRect.top + 6
       ) {
-        if (settledDrops.length < 28) {
-          settledDrops.push({
-            x: f.x,
-            y: cRect.top - 1 - Math.random() * 2.2,
-            r: Math.min(2.6, Math.max(1.2, f.r)),
-            life: 1.0,
-            decay: 0.008 + Math.random() * 0.008,
-          });
+        if (settledDrops.length < 32) {
+          const midX = (cRect.left + cRect.right) * 0.5;
+          const side = f.x < midX ? -1 : 1;
+          const drop = createShoulderDrop(cRect, side, 0);
+          drop.x = f.x;
+          drop.r = Math.min(2.6, Math.max(1.25, f.r));
+          settledDrops.push(drop);
         }
         particles[i] = createFlake(false);
         continue;
@@ -172,19 +193,76 @@
       }
     }
 
-    // Draw & softly fade flakes that settled onto the composer top snow layer
+    // Periodically shed subtle snow droplets symmetrically from both left & right shoulders of composerBox
+    if (cRect && cRect.width > 80) {
+      edgeSpawnTimer += 1;
+      if (edgeSpawnTimer >= 24 && settledDrops.length < 24) {
+        edgeSpawnTimer = 0;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        settledDrops.push(createShoulderDrop(cRect, side, 0.04));
+        if (Math.random() < 0.45 && settledDrops.length < 24) {
+          settledDrops.push(createShoulderDrop(cRect, -side, 0.04));
+        }
+      }
+    }
+
+    // Animate snow droplets sliding along top -> curving down both rounded edges -> falling off the sides
+    const cornerR = cRect ? Math.min(28, cRect.height * 0.5) : 28;
     for (let j = settledDrops.length - 1; j >= 0; j--) {
       const s = settledDrops[j];
-      s.life -= s.decay;
-      if (s.life <= 0) {
+      if (!cRect) {
         settledDrops.splice(j, 1);
         continue;
       }
-      ctx.fillStyle = isDark
-        ? `rgba(255, 255, 255, ${(s.life * 0.85).toFixed(3)})`
-        : `rgba(255, 255, 255, ${(s.life * 0.92).toFixed(3)})`;
+
+      const cornerCx = s.side < 0 ? cRect.left + cornerR : cRect.right - cornerR;
+      const cornerCy = cRect.top + cornerR;
+
+      if (s.state === "slide") {
+        s.vx += s.side * 0.032;
+        s.x += s.vx;
+        s.y = cRect.top - 0.6 + s.cornerOffset * 0.35;
+        if ((s.side < 0 && s.x <= cornerCx) || (s.side > 0 && s.x >= cornerCx)) {
+          s.state = "corner";
+          s.angle = 0.02;
+        }
+      } else if (s.state === "corner") {
+        s.angle += s.angVel * (1 + Math.sin(s.angle) * 0.9);
+        const effR = cornerR + 1.2 + s.cornerOffset * 0.45;
+        s.x = cornerCx + s.side * Math.sin(s.angle) * effR;
+        s.y = cornerCy - Math.cos(s.angle) * effR;
+        if (s.angle >= Math.PI * 0.52) {
+          s.state = "fall";
+          s.vx = s.side * (0.35 + Math.random() * 0.35);
+          s.vy = 0.7 + Math.random() * 0.45;
+        }
+      } else {
+        s.vy = Math.min(2.6, s.vy + 0.045);
+        s.vx *= 0.985;
+        s.x += s.vx + Math.sin(s.y * 0.06) * 0.12;
+        s.y += s.vy;
+        if (s.y > cRect.bottom + 14) {
+          s.alpha -= 0.025;
+        }
+        if (s.y > height + 18 || s.alpha <= 0) {
+          settledDrops.splice(j, 1);
+          continue;
+        }
+      }
+
+      const a = Math.max(0, Math.min(0.92, s.alpha));
+      if (isDark) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+      } else {
+        ctx.fillStyle = `rgba(38, 38, 38, ${(a * 0.48).toFixed(3)})`;
+      }
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      if (s.state === "fall") {
+        // Slightly elongated teardrop feel while slipping off the side
+        ctx.ellipse(s.x, s.y, s.r * 0.85, s.r * 1.35, 0, 0, Math.PI * 2);
+      } else {
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
 

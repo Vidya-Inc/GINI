@@ -577,13 +577,14 @@ class GiniServerHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, {"user": user})
         elif path == "/auth/providers":
-            self._send_json(200, {"google": AUTH.google_configured(), "guest": True})
+            self._send_json(200, {"local": True, "google": AUTH.google_configured(), "guest": True})
         elif path == "/auth/google/start":
             if not _AUTH_LIMITER.allow(self._client_ip()):
                 self._send_json(429, {"detail": "Too many auth requests. Please wait a minute."}, extra_headers={"Retry-After": "60"})
                 return
             qs = urllib.parse.parse_qs(parsed.query)
             mode = "signup" if (qs.get("mode") or [""])[0] == "signup" else "login"
+            client_type = "android" if (qs.get("client") or [""])[0] == "android" else "web"
             err_page = "/signup.html" if mode == "signup" else "/login.html"
             cur_user, has_tok = self._resolve_auth_user()
             guest_uid = cur_user["id"] if (has_tok and cur_user and cur_user.get("is_guest")) else ""
@@ -594,6 +595,7 @@ class GiniServerHandler(BaseHTTPRequestHandler):
                     mode=mode,
                     guest_user_id=guest_uid,
                     guest_token=guest_tok,
+                    client_type=client_type,
                 )
                 self._send_redirect(auth_url)
             except ValueError as exc:
@@ -609,6 +611,7 @@ class GiniServerHandler(BaseHTTPRequestHandler):
                 return
             qs = urllib.parse.parse_qs(parsed.query)
             state = (qs.get("state") or [""])[0]
+            client_type = AUTH.peek_oauth_client_type(state)
             if "error" in qs:
                 mode = AUTH.pop_oauth_mode(state)
                 err_page = "/signup.html" if mode == "signup" else "/login.html"
@@ -624,12 +627,48 @@ class GiniServerHandler(BaseHTTPRequestHandler):
                     STORE.migrate_user_data(guest_uid, user["id"])
                     AUTH.delete_guest_user(guest_uid)
                 AUTH.clear_failures(ip)
+                if client_type == "android":
+                    otc = AUTH.create_mobile_handoff(token, bool(guest_uid))
+                    deep_link = f"gini://auth?otc={urllib.parse.quote(otc)}"
+                    html_doc = (
+                        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        f"<meta http-equiv='refresh' content='0;url={deep_link}'>"
+                        "<title>Return to GINI</title>"
+                        "<style>body{font-family:sans-serif;background:#fff;color:#0a0a0a;"
+                        "display:flex;flex-direction:column;align-items:center;justify-content:center;"
+                        "min-height:100vh;margin:0;padding:24px;text-align:center}"
+                        "a{display:inline-block;margin-top:16px;padding:12px 24px;border-radius:999px;"
+                        "background:#0a0a0a;color:#fff;text-decoration:none;font-weight:600}</style>"
+                        "</head><body><h2>Signed in to GINI</h2>"
+                        "<p>Returning to the GINI Android app...</p>"
+                        f"<a href='{deep_link}'>Open GINI App</a></body></html>"
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self._send_security_headers()
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(html_doc)))
+                    self.end_headers()
+                    self.wfile.write(html_doc)
+                    return
                 dest = "/?migrated=1" if guest_uid else "/"
                 self._send_redirect(dest, set_cookie=self._cookie_header(token))
             except ValueError as exc:
                 AUTH.record_failure(ip)
                 msg = urllib.parse.quote(str(exc))
                 self._send_redirect(f"{err_page}?auth_error={msg}")
+        elif path == "/auth/mobile-complete":
+            qs = urllib.parse.parse_qs(parsed.query)
+            otc = (qs.get("otc") or [""])[0]
+            claimed = AUTH.consume_mobile_handoff(otc)
+            if not claimed:
+                msg = urllib.parse.quote("Sign-in link expired. Please try signing in again.")
+                self._send_redirect(f"/login.html?auth_error={msg}")
+                return
+            token, migrated = claimed
+            dest = "/?migrated=1" if migrated else "/"
+            self._send_redirect(dest, set_cookie=self._cookie_header(token))
         elif path == "/chats":
             user, has_tok = self._resolve_auth_user()
             if has_tok:
@@ -712,6 +751,61 @@ class GiniServerHandler(BaseHTTPRequestHandler):
             self._send_json(err_code, {"detail": detail})
             return
 
+        if self.path == "/auth/register":
+            ip = self._client_ip()
+            if not _AUTH_LIMITER.allow(ip) or AUTH.check_rate_limit(ip):
+                self._send_json(429, {"detail": "Too many attempts. Wait a minute."}, extra_headers={"Retry-After": "60"})
+                return
+            cur_user, has_tok = self._resolve_auth_user()
+            guest_uid = cur_user["id"] if (has_tok and cur_user and cur_user.get("is_guest")) else ""
+            guest_tok = self._session_token() if guest_uid else ""
+            try:
+                token, user = AUTH.register_local(
+                    str(payload.get("name", "")),
+                    str(payload.get("identifier") or payload.get("email") or ""),
+                    str(payload.get("password", "")),
+                )
+                migrated = False
+                if guest_uid and guest_uid != user["id"]:
+                    STORE.migrate_user_data(guest_uid, user["id"])
+                    if guest_tok:
+                        AUTH.revoke_token(guest_tok)
+                    AUTH.delete_guest_user(guest_uid)
+                    migrated = True
+                AUTH.clear_failures(ip)
+                self._send_json(200, {"user": user, "migrated": migrated}, set_cookie=self._cookie_header(token))
+            except ValueError as exc:
+                AUTH.record_failure(ip)
+                self._send_json(400, {"detail": str(exc)})
+            return
+
+        if self.path == "/auth/login":
+            ip = self._client_ip()
+            if not _AUTH_LIMITER.allow(ip) or AUTH.check_rate_limit(ip):
+                self._send_json(429, {"detail": "Too many login attempts. Wait a minute."}, extra_headers={"Retry-After": "60"})
+                return
+            cur_user, has_tok = self._resolve_auth_user()
+            guest_uid = cur_user["id"] if (has_tok and cur_user and cur_user.get("is_guest")) else ""
+            guest_tok = self._session_token() if guest_uid else ""
+            try:
+                token, user = AUTH.login_local(
+                    str(payload.get("identifier") or payload.get("email") or ""),
+                    str(payload.get("password", "")),
+                )
+                migrated = False
+                if guest_uid and guest_uid != user["id"]:
+                    STORE.migrate_user_data(guest_uid, user["id"])
+                    if guest_tok:
+                        AUTH.revoke_token(guest_tok)
+                    AUTH.delete_guest_user(guest_uid)
+                    migrated = True
+                AUTH.clear_failures(ip)
+                self._send_json(200, {"user": user, "migrated": migrated}, set_cookie=self._cookie_header(token))
+            except ValueError as exc:
+                AUTH.record_failure(ip)
+                self._send_json(401, {"detail": str(exc)})
+            return
+
         if self.path == "/auth/guest":
             if not _AUTH_LIMITER.allow(self._client_ip()):
                 self._send_json(429, {"detail": "Too many attempts. Wait a minute."}, extra_headers={"Retry-After": "60"})
@@ -731,7 +825,7 @@ class GiniServerHandler(BaseHTTPRequestHandler):
         if self.path == "/auth/profile":
             user, has_tok = self._resolve_auth_user()
             if not has_tok or user is None or user.get("is_guest"):
-                self._send_json(401, {"detail": "Sign in with Google to update your username."})
+                self._send_json(401, {"detail": "Sign in to update your username."})
                 return
             try:
                 updated = AUTH.update_username(user["id"], str(payload.get("name", "")))

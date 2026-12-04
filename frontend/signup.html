@@ -70,7 +70,6 @@
               </svg>
               <span>Sign up with Google</span>
             </button>
-            <button type="button" class="auth-guest-btn" id="tryGuestBtn">Continue as Guest</button>
           </div>
 
           <div class="auth-error" id="authError" style="margin-top: 14px;" hidden></div>
@@ -111,26 +110,6 @@
           </p>
           <button type="button" class="auth-guest-link" id="toggleDesktopSetupBtn" hidden>Server &amp; Google OAuth setup</button>
         </div>
-
-        <form class="settings-form" id="guestNameForm" hidden>
-          <div class="auth-logo-wrap">
-            <div class="emblem auth-emblem-lg" data-gini-logo="hero" aria-hidden="true"></div>
-            <h2 class="auth-title">Try GINI as Guest</h2>
-            <p class="auth-subtitle">Enter your name to start chatting. You can log in or sign up anytime to keep your history.</p>
-          </div>
-          <label class="field">
-            <input
-              type="text"
-              id="guestNameInput"
-              maxlength="40"
-              placeholder="Enter your name"
-              autocomplete="name"
-            />
-          </label>
-          <div class="auth-error" id="guestNameError" hidden></div>
-          <button type="submit" class="btn-primary auth-continue-btn" id="guestSubmitBtn">Continue as Guest</button>
-          <button type="button" class="auth-guest-link" id="backFromGuestBtn">Back to Google Sign-Up</button>
-        </form>
 
         <form class="settings-form" id="usernameSetupForm" hidden>
           <div class="auth-logo-wrap">

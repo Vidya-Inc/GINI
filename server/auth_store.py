@@ -7,6 +7,7 @@ Features:
 """
 import base64
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -38,6 +39,39 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+    return f"pbkdf2_sha256${_b64u_encode(salt)}${_b64u_encode(dk)}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    try:
+        alg, salt_b64, hash_b64 = (stored or "").split("$", 2)
+        if alg != "pbkdf2_sha256":
+            return False
+        salt = base64.urlsafe_b64decode(salt_b64 + "=" * (-len(salt_b64) % 4))
+        expected = base64.urlsafe_b64decode(hash_b64 + "=" * (-len(hash_b64) % 4))
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+def _parse_identifier(raw: str) -> Tuple[Optional[str], Optional[str]]:
+    """Return (email, username) tuple validated from email or handle input."""
+    ident = (raw or "").strip()
+    if "@" in ident:
+        email = normalize_email(ident)
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email) or len(email) > 120:
+            raise ValueError("Please enter a valid email address or username.")
+        return email, None
+    uname = ident.lower()
+    if not re.match(r"^[a-z0-9._-]{3,32}$", uname):
+        raise ValueError("Username must be 3 to 32 characters (letters, numbers, ., _, -) or a valid email.")
+    return None, uname
+
+
 class AuthStore:
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)
@@ -50,6 +84,7 @@ class AuthStore:
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._failures: Dict[str, list] = {}
         self._oauth_states: Dict[str, dict] = {}
+        self._mobile_handoffs: Dict[str, dict] = {}
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -81,8 +116,13 @@ class AuthStore:
                 self._conn.execute("ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'google'")
             if "username_set" not in cols:
                 self._conn.execute("ALTER TABLE users ADD COLUMN username_set INTEGER NOT NULL DEFAULT 1")
+            if "username" not in cols:
+                self._conn.execute("ALTER TABLE users ADD COLUMN username TEXT")
             self._conn.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub)"
+            )
+            self._conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)"
             )
             self._conn.commit()
 
@@ -121,6 +161,7 @@ class AuthStore:
         mode: str = "login",
         guest_user_id: str = "",
         guest_token: str = "",
+        client_type: str = "web",
     ) -> str:
         client_id = os.environ.get("GINI_GOOGLE_CLIENT_ID", "").strip()
         client_secret = os.environ.get("GINI_GOOGLE_CLIENT_SECRET", "").strip()
@@ -133,6 +174,7 @@ class AuthStore:
         verifier = secrets.token_urlsafe(48)
         challenge = _b64u_encode(hashlib.sha256(verifier.encode("ascii")).digest())
         clean_mode = "signup" if mode == "signup" else "login"
+        clean_client = "android" if client_type == "android" else "web"
         now = time.time()
         with self._lock:
             expired = [k for k, v in self._oauth_states.items() if v["expires_at"] <= now]
@@ -142,6 +184,7 @@ class AuthStore:
                 "verifier": verifier,
                 "redirect_uri": redirect_uri,
                 "mode": clean_mode,
+                "client_type": clean_client,
                 "guest_user_id": guest_user_id or "",
                 "guest_token": guest_token or "",
                 "expires_at": now + 300,
@@ -168,6 +211,91 @@ class AuthStore:
         with self._lock:
             entry = self._oauth_states.get(state)
         return entry.get("mode", "login") if entry else "login"
+
+    def peek_oauth_client_type(self, state: str) -> str:
+        with self._lock:
+            entry = self._oauth_states.get(state)
+        return entry.get("client_type", "web") if entry else "web"
+
+    def create_mobile_handoff(self, session_token: str, migrated: bool = False) -> str:
+        code = secrets.token_urlsafe(24)
+        now = time.time()
+        with self._lock:
+            expired = [k for k, v in self._mobile_handoffs.items() if v["expires_at"] <= now]
+            for k in expired:
+                self._mobile_handoffs.pop(k, None)
+            self._mobile_handoffs[code] = {
+                "token": session_token,
+                "migrated": bool(migrated),
+                "expires_at": now + 90,
+            }
+        return code
+
+    def consume_mobile_handoff(self, code: str) -> Optional[Tuple[str, bool]]:
+        if not code:
+            return None
+        now = time.time()
+        with self._lock:
+            entry = self._mobile_handoffs.pop(code.strip(), None)
+        if not entry or entry["expires_at"] <= now:
+            return None
+        return entry["token"], bool(entry.get("migrated"))
+
+    # ── Built-in Email / Username + Password Accounts ────────────────────────
+    def register_local(self, name: str, identifier: str, password: str) -> Tuple[str, dict]:
+        email, uname = _parse_identifier(identifier)
+        clean_name = re.sub(r"\s+", " ", (name or "").strip())
+        if not clean_name:
+            clean_name = email.split("@")[0] if email else (uname or "User")
+        if len(clean_name) < 2 or len(clean_name) > 40:
+            raise ValueError("Display name must be between 2 and 40 characters.")
+        if not password or len(password) < 6 or len(password) > 128:
+            raise ValueError("Password must be between 6 and 128 characters.")
+
+        pw_hash = _hash_password(password)
+        user_id = "usr_" + secrets.token_hex(8)
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            if email:
+                exists = self._conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+                if exists:
+                    raise ValueError("An account with that email already exists. Please log in instead.")
+            if uname:
+                exists = self._conn.execute("SELECT id FROM users WHERE username = ?", (uname,)).fetchone()
+                if exists:
+                    raise ValueError("That username is already taken. Try another or log in.")
+            self._conn.execute(
+                """
+                INSERT INTO users (id, email, phone, name, password_hash, is_guest, created_at, google_sub, auth_provider, username_set, username)
+                VALUES (?, ?, NULL, ?, ?, 0, ?, NULL, 'local', 1, ?)
+                """,
+                (user_id, email, clean_name, pw_hash, now, uname),
+            )
+            self._conn.commit()
+            row = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        token = self._issue_session(user_id, is_guest=False)
+        return token, self._row_to_user(row)
+
+    def login_local(self, identifier: str, password: str) -> Tuple[str, dict]:
+        ident = (identifier or "").strip()
+        if not ident or not password:
+            raise ValueError("Enter your email or username and password.")
+        norm = ident.lower()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM users WHERE is_guest = 0 AND (email = ? OR username = ?)",
+                (norm, norm),
+            ).fetchone()
+        if not row or not row["password_hash"]:
+            _verify_password(password, _hash_password("dummy_timing_pad"))
+            if row and row["auth_provider"] == "google" and not row["password_hash"]:
+                raise ValueError("This account uses Google Sign-In. Click Continue with Google above.")
+            raise ValueError("Invalid email/username or password.")
+        if not _verify_password(password, row["password_hash"]):
+            raise ValueError("Invalid email/username or password.")
+        user = self._row_to_user(row)
+        token = self._issue_session(user["id"], is_guest=False)
+        return token, user
 
     def finish_google_oauth(self, code: str, state: str) -> Tuple[str, dict, str]:
         client_id = os.environ.get("GINI_GOOGLE_CLIENT_ID", "").strip()

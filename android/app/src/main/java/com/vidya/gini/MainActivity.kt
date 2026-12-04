@@ -3,6 +3,7 @@ package com.vidya.gini
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -85,6 +86,11 @@ class MainActivity : AppCompatActivity() {
                     return false
                 }
 
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    CookieManager.getInstance().flush()
+                }
+
                 override fun onReceivedError(
                     view: WebView?,
                     request: WebResourceRequest?,
@@ -145,7 +151,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        loadConfiguredServer()
+        if (!handleAuthRedirectIntent(intent)) {
+            loadConfiguredServer()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthRedirectIntent(intent)
+    }
+
+    private fun handleAuthRedirectIntent(intent: Intent?): Boolean {
+        val data = intent?.data ?: return false
+        if (data.scheme != "gini" || data.host != "auth") return false
+        val otc = data.getQueryParameter("otc")?.trim().orEmpty()
+        val baseUrl = savedServerUrl()
+        if (otc.isEmpty() || baseUrl.isEmpty()) return false
+        offlineContainer.visibility = FrameLayout.GONE
+        webView.visibility = FrameLayout.VISIBLE
+        webView.loadUrl("$baseUrl/api/auth/mobile-complete?otc=${Uri.encode(otc)}")
+        return true
     }
 
     private fun loadConfiguredServer() {
