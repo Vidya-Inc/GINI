@@ -168,7 +168,19 @@
         <div class="composer-wrap">
           <div class="composer-box" id="composerBox">
             <div class="composer-snow-cap" id="composerSnowCap" aria-hidden="true">
-              <svg class="composer-snow-svg" viewBox="0 0 600 18" preserveAspectRatio="none">
+              <svg class="snow-shoulder snow-shoulder-left" viewBox="0 0 34 56" fill="none">
+                <defs>
+                  <linearGradient id="giniSnowGradL" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" class="snow-stop-top" />
+                    <stop offset="100%" class="snow-stop-bot" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M34,3 C22,3 11,8 5,18 C1,25 1,35 2,46 C2.5,51 5.5,54 7,49 C8,44 7,35 8,28 C10,18 19,11 34,10 Z"
+                  fill="url(#giniSnowGradL)"
+                />
+              </svg>
+              <svg class="composer-snow-svg snow-cap-top" viewBox="0 0 600 18" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="giniSnowGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" class="snow-stop-top" />
@@ -176,8 +188,20 @@
                   </linearGradient>
                 </defs>
                 <path
-                  d="M0,12 C34,11 58,5 94,7 C132,9 156,4 198,6 C242,8 274,3 318,6 C360,9 398,4 442,6 C488,8 528,4 568,7 C582,8 592,10 600,12 L600,18 L0,18 Z"
+                  d="M0,6 C38,4 72,8 118,5 C166,2 214,8 268,5 C322,2 374,8 432,5 C486,3 542,7 600,6 L600,15 C540,14 480,17 424,14 C368,12 316,16 260,14 C206,12 152,16 98,14 C56,12 24,15 0,14 Z"
                   fill="url(#giniSnowGrad)"
+                />
+              </svg>
+              <svg class="snow-shoulder snow-shoulder-right" viewBox="0 0 34 56" fill="none">
+                <defs>
+                  <linearGradient id="giniSnowGradR" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" class="snow-stop-top" />
+                    <stop offset="100%" class="snow-stop-bot" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M0,3 C12,3 23,8 29,18 C33,25 33,37 32,48 C31.3,53 28.2,55 27,50 C26,44 27,36 26,28 C24,18 15,11 0,10 Z"
+                  fill="url(#giniSnowGradR)"
                 />
               </svg>
             </div>

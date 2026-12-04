@@ -725,9 +725,9 @@ button {
 .composer-snow-cap {
   position: absolute;
   top: -6px;
-  left: 24px;
-  right: 24px;
-  height: 9px;
+  left: -2px;
+  right: -2px;
+  height: 56px;
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
@@ -741,10 +741,42 @@ html.snow-active .composer-snow-cap {
   transform: translateY(0);
 }
 
-.composer-snow-svg {
-  width: 100%;
-  height: 100%;
+.composer-snow-svg,
+.snow-cap-top {
+  position: absolute;
+  top: 0;
+  left: 26px;
+  right: 26px;
+  width: calc(100% - 52px);
+  height: 11px;
   display: block;
+}
+
+.snow-shoulder {
+  position: absolute;
+  top: 0;
+  width: 34px;
+  height: 56px;
+  display: block;
+}
+
+.snow-shoulder-left {
+  left: 0;
+  animation: giniSnowShoulderCreep 5.2s ease-in-out infinite;
+}
+
+.snow-shoulder-right {
+  right: 0;
+  animation: giniSnowShoulderCreep 5.8s ease-in-out 1.4s infinite;
+}
+
+@keyframes giniSnowShoulderCreep {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  55% {
+    transform: translateY(2.2px);
+  }
 }
 
 .snow-stop-top {

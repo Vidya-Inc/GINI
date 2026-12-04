@@ -58,23 +58,25 @@
 
   let edgeSpawnTimer = 0;
 
-  function createShoulderDrop(cRect, side, startAngle = 0) {
+  function createShoulderDrop(cRect, side, initialState = "slide") {
     // side: -1 = slips off left edge, +1 = slips off right edge
     const radius = Math.min(28, cRect.height * 0.5);
     const cornerCx = side < 0 ? cRect.left + radius : cRect.right - radius;
-    const cornerCy = cRect.top + radius;
     return {
-      state: startAngle > 0 ? "corner" : "slide",
+      state: initialState, // "slide" -> "corner" -> "side_slip" -> "dangle" -> "fall"
       side,
-      x: cornerCx + side * (startAngle > 0 ? Math.sin(startAngle) * radius : -(6 + Math.random() * Math.min(48, cRect.width * 0.14))),
-      y: cRect.top - 0.5,
-      r: 1.45 + Math.random() * 1.45,
-      vx: side * (0.25 + Math.random() * 0.45),
-      vy: 0,
-      angle: startAngle,
-      angVel: 0.032 + Math.random() * 0.025,
-      alpha: 0.55 + Math.random() * 0.35,
-      cornerOffset: (Math.random() - 0.3) * 2.2,
+      x: cornerCx + side * -(8 + Math.random() * Math.min(60, cRect.width * 0.16)),
+      y: cRect.top - 1,
+      r: 1.55 + Math.random() * 1.4,
+      vx: side * (0.24 + Math.random() * 0.35),
+      vy: 0.28 + Math.random() * 0.2,
+      angle: initialState === "corner" ? 0.08 : 0,
+      angVel: 0.024 + Math.random() * 0.018,
+      hangProgress: 0,
+      hangSpeed: 0.018 + Math.random() * 0.012, // slow tension build (~45-60 frames before drop!)
+      bottomAngle: 0,
+      alpha: 0.68 + Math.random() * 0.28,
+      cornerOffset: (Math.random() - 0.3) * 1.8,
     };
   }
 
@@ -131,7 +133,7 @@
       f.x += f.vx + Math.sin(f.phase) * f.swayAmp + f.liftVx;
       f.y += f.vy + f.liftVy;
 
-      // Flakes landing on the top rim of the composer slide gently toward the nearest side and spill off
+      // Flakes landing on the top snow blanket slide outward toward left/right corners
       if (
         cRect &&
         f.vy + f.liftVy > 0.1 &&
@@ -140,12 +142,12 @@
         f.y >= cRect.top - 4 &&
         f.y <= cRect.top + 6
       ) {
-        if (settledDrops.length < 32) {
+        if (settledDrops.length < 30) {
           const midX = (cRect.left + cRect.right) * 0.5;
           const side = f.x < midX ? -1 : 1;
-          const drop = createShoulderDrop(cRect, side, 0);
+          const drop = createShoulderDrop(cRect, side, "slide");
           drop.x = f.x;
-          drop.r = Math.min(2.6, Math.max(1.25, f.r));
+          drop.r = Math.min(2.7, Math.max(1.35, f.r));
           settledDrops.push(drop);
         }
         particles[i] = createFlake(false);
@@ -193,20 +195,20 @@
       }
     }
 
-    // Periodically shed subtle snow droplets symmetrically from both left & right shoulders of composerBox
+    // Accumulated snow on top cap steadily slips over BOTH left & right rounded shoulders
     if (cRect && cRect.width > 80) {
       edgeSpawnTimer += 1;
-      if (edgeSpawnTimer >= 24 && settledDrops.length < 24) {
+      if (edgeSpawnTimer >= 26 && settledDrops.length < 24) {
         edgeSpawnTimer = 0;
         const side = Math.random() < 0.5 ? -1 : 1;
-        settledDrops.push(createShoulderDrop(cRect, side, 0.04));
-        if (Math.random() < 0.45 && settledDrops.length < 24) {
-          settledDrops.push(createShoulderDrop(cRect, -side, 0.04));
+        settledDrops.push(createShoulderDrop(cRect, side, "slide"));
+        if (Math.random() < 0.55 && settledDrops.length < 24) {
+          settledDrops.push(createShoulderDrop(cRect, -side, "slide"));
         }
       }
     }
 
-    // Animate snow droplets sliding along top -> curving down both rounded edges -> falling off the sides
+    // 4-stage physical slip around box sides + slow hanging drip before detaching downward
     const cornerR = cRect ? Math.min(28, cRect.height * 0.5) : 28;
     for (let j = settledDrops.length - 1; j >= 0; j--) {
       const s = settledDrops[j];
@@ -216,33 +218,67 @@
       }
 
       const cornerCx = s.side < 0 ? cRect.left + cornerR : cRect.right - cornerR;
-      const cornerCy = cRect.top + cornerR;
+      const topCy = cRect.top + cornerR;
+      const botCy = cRect.bottom - cornerR;
+      const effR = cornerR + 1.1 + s.cornerOffset * 0.4;
 
       if (s.state === "slide") {
-        s.vx += s.side * 0.032;
+        s.vx += s.side * 0.025;
         s.x += s.vx;
-        s.y = cRect.top - 0.6 + s.cornerOffset * 0.35;
+        s.y = cRect.top - 1.1 + s.cornerOffset * 0.3;
         if ((s.side < 0 && s.x <= cornerCx) || (s.side > 0 && s.x >= cornerCx)) {
           s.state = "corner";
           s.angle = 0.02;
         }
       } else if (s.state === "corner") {
-        s.angle += s.angVel * (1 + Math.sin(s.angle) * 0.9);
-        const effR = cornerR + 1.2 + s.cornerOffset * 0.45;
+        s.angle += s.angVel * (0.85 + Math.sin(s.angle) * 0.75);
         s.x = cornerCx + s.side * Math.sin(s.angle) * effR;
-        s.y = cornerCy - Math.cos(s.angle) * effR;
-        if (s.angle >= Math.PI * 0.52) {
-          s.state = "fall";
-          s.vx = s.side * (0.35 + Math.random() * 0.35);
-          s.vy = 0.7 + Math.random() * 0.45;
+        s.y = topCy - Math.cos(s.angle) * effR;
+        if (s.angle >= Math.PI * 0.5) {
+          s.state = "side_slip";
+          s.vy = 0.36 + Math.random() * 0.2;
+        }
+      } else if (s.state === "side_slip") {
+        // Slips gently down outer vertical edge toward the bottom shoulder
+        if (botCy > topCy) {
+          s.vy = Math.min(0.65, s.vy + 0.015);
+          s.y += s.vy;
+          s.x = (s.side < 0 ? cRect.left - 1.0 : cRect.right + 1.0) + s.cornerOffset * 0.35;
+          if (s.y >= botCy) {
+            s.state = "dangle";
+            s.bottomAngle = 0.04;
+            s.hangProgress = 0;
+          }
+        } else {
+          s.state = "dangle";
+          s.bottomAngle = 0.08;
+          s.hangProgress = 0;
+        }
+      } else if (s.state === "dangle") {
+        // Hugs bottom corner curvature slightly, then hesitates & stretches slowly downward before falling
+        if (s.bottomAngle < 0.52) {
+          s.bottomAngle += 0.024;
+          s.x = cornerCx + s.side * Math.cos(s.bottomAngle) * effR;
+          s.y = botCy + Math.sin(s.bottomAngle) * effR;
+        } else {
+          s.x = cornerCx + s.side * Math.cos(0.52) * effR;
+          s.y = botCy + Math.sin(0.52) * effR;
+          s.hangProgress += s.hangSpeed * (0.6 + s.hangProgress * 0.9);
+          if (s.hangProgress >= 1.0) {
+            s.state = "fall";
+            s.y += s.r * 1.4;
+            s.vx = s.side * 0.08;
+            s.vy = 0.14; // ultra-slow release right after pinching off
+          }
         }
       } else {
-        s.vy = Math.min(2.6, s.vy + 0.045);
-        s.vx *= 0.985;
-        s.x += s.vx + Math.sin(s.y * 0.06) * 0.12;
+        // Gentle slow-start drop below the box
+        s.vy = Math.min(2.1, s.vy + 0.024);
+        s.vx *= 0.96;
+        s.x += s.vx + Math.sin(s.y * 0.05) * 0.1;
         s.y += s.vy;
         if (s.y > cRect.bottom + 14) {
-          s.alpha -= 0.025;
+          s.alpha -= 0.022;
         }
         if (s.y > height + 18 || s.alpha <= 0) {
           settledDrops.splice(j, 1);
@@ -250,20 +286,38 @@
         }
       }
 
-      const a = Math.max(0, Math.min(0.92, s.alpha));
-      if (isDark) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+      const a = Math.max(0, Math.min(0.95, s.alpha));
+      ctx.save();
+      if (s.state === "dangle" && s.hangProgress > 0) {
+        // Draw hanging tension teardrop stretching slowly from anchor point (s.x, s.y) downward
+        const stretch = s.r * (1.1 + s.hangProgress * 2.8);
+        const bulbR = s.r * (0.9 + s.hangProgress * 0.25);
+        const tipY = s.y + stretch;
+        ctx.beginPath();
+        ctx.moveTo(s.x - s.r * 0.45, s.y);
+        ctx.quadraticCurveTo(s.x - s.r * 0.25, s.y + stretch * 0.5, s.x - bulbR, tipY);
+        ctx.arc(s.x, tipY, bulbR, Math.PI, 0, true);
+        ctx.quadraticCurveTo(s.x + s.r * 0.25, s.y + stretch * 0.5, s.x + s.r * 0.45, s.y);
+        ctx.closePath();
+      } else if (s.state === "fall") {
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, s.r * 0.85, s.r * 1.38, 0, 0, Math.PI * 2);
       } else {
-        ctx.fillStyle = `rgba(38, 38, 38, ${(a * 0.48).toFixed(3)})`;
-      }
-      ctx.beginPath();
-      if (s.state === "fall") {
-        // Slightly elongated teardrop feel while slipping off the side
-        ctx.ellipse(s.x, s.y, s.r * 0.85, s.r * 1.35, 0, 0, Math.PI * 2);
-      } else {
+        ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       }
-      ctx.fill();
+
+      if (isDark) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.96, a + 0.1).toFixed(3)})`;
+        ctx.fill();
+        ctx.lineWidth = 0.85;
+        ctx.strokeStyle = `rgba(10, 10, 10, ${(a * 0.34).toFixed(3)})`;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     rafId = window.requestAnimationFrame(step);
