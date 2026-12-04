@@ -126,8 +126,8 @@ class AuthStore:
         client_secret = os.environ.get("GINI_GOOGLE_CLIENT_SECRET", "").strip()
         if not client_id or not client_secret:
             raise ValueError(
-                "Google Sign-In is not configured. Set GINI_GOOGLE_CLIENT_ID and "
-                "GINI_GOOGLE_CLIENT_SECRET in server/.env."
+                "Google Sign-In is not configured on this server yet. "
+                "Add Google OAuth credentials in Setup (or connect to a hosted GINI server), or continue as Guest."
             )
         state = secrets.token_urlsafe(24)
         verifier = secrets.token_urlsafe(48)

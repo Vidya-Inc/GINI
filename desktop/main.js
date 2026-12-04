@@ -317,12 +317,14 @@ function configureAutoUpdater() {
 }
 
 async function createWindow() {
+  const iconPath = path.join(__dirname, "assets", "icon.png");
   mainWindow = new BrowserWindow({
     width: 1220,
     height: 820,
     minWidth: 780,
     minHeight: 580,
     title: "GINI",
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -356,7 +358,7 @@ async function createWindow() {
     await mainWindow.loadURL(activeFrontendUrl);
   } catch (err) {
     const html = `
-      <html><body style="font-family:Segoe UI,sans-serif;padding:40px;background:#faf9f5;color:#1a1917;">
+      <html><body style="font-family:Segoe UI,sans-serif;padding:40px;background:#ffffff;color:#0a0a0a;">
         <h2>GINI could not start local Python services</h2>
         <p>${String(err.message || err).replace(/[<>&]/g, "")}</p>
         <p>Ensure Python 3.10+ and Ollama are installed, or configure a remote GINI server URL.</p>

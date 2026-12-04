@@ -25,14 +25,17 @@
   const backFromGuestBtn = $("backFromGuestBtn");
 
   const desktopSetupCard = $("desktopSetupCard");
+  const toggleDesktopSetupBtn = $("toggleDesktopSetupBtn");
   const desktopRemoteForm = $("desktopRemoteForm");
   const desktopRemoteUrl = $("desktopRemoteUrl");
+  const desktopRemoteError = $("desktopRemoteError");
   const desktopOAuthForm = $("desktopOAuthForm");
   const desktopGoogleClientId = $("desktopGoogleClientId");
   const desktopGoogleClientSecret = $("desktopGoogleClientSecret");
   const desktopCallbackHint = $("desktopCallbackHint");
   const desktopSetupError = $("desktopSetupError");
   const desktopSaveOAuthBtn = $("desktopSaveOAuthBtn");
+  let googleConfigured = null;
 
   const usernameSetupForm = $("usernameSetupForm");
   const usernameInput = $("usernameInput");
@@ -96,8 +99,9 @@
     }
   }
 
-  async function maybeRevealDesktopSetup(force = false) {
+  async function maybeRevealDesktopSetup(expandCard = false) {
     if (!window.giniDesktop || !desktopSetupCard) return;
+    if (toggleDesktopSetupBtn) toggleDesktopSetupBtn.hidden = false;
     if (desktopCallbackHint) {
       desktopCallbackHint.textContent = `Authorized redirect URI: ${window.location.origin}/api/auth/google/callback`;
     }
@@ -109,20 +113,24 @@
     } catch {
       // ignore
     }
-    if (force) {
+    if (expandCard) {
       desktopSetupCard.hidden = false;
-      return;
     }
+  }
+
+  async function refreshProviderStatus() {
     try {
       const res = await fetch(apiUrl("/auth/providers"), { credentials: "same-origin" });
       if (res.ok) {
         const prov = await res.json();
-        if (prov && prov.google === false) {
-          desktopSetupCard.hidden = false;
+        googleConfigured = Boolean(prov?.google);
+        if (!googleConfigured && googleAuthBtn) {
+          const span = googleAuthBtn.querySelector("span");
+          if (span) span.textContent = "Google Sign-In (Setup Required)";
         }
       }
     } catch {
-      desktopSetupCard.hidden = false;
+      googleConfigured = null;
     }
   }
 
@@ -133,9 +141,8 @@
       history.replaceState({}, "", window.location.pathname);
       authError.textContent = urlError;
       authError.hidden = false;
-      if (/not configured/i.test(urlError)) {
-        await maybeRevealDesktopSetup(true);
-      }
+      await maybeRevealDesktopSetup(/not configured/i.test(urlError));
+      await refreshProviderStatus();
       return;
     }
     if (params.get("step") === "username") {
@@ -143,6 +150,7 @@
       return;
     }
     await maybeRevealDesktopSetup(false);
+    await refreshProviderStatus();
     try {
       const res = await fetch(apiUrl("/auth/me"), { credentials: "same-origin" });
       if (res.ok) {
@@ -234,7 +242,19 @@
 
   function bindEvents() {
     themeToggleBtn?.addEventListener("click", toggleTheme);
-    googleAuthBtn?.addEventListener("click", () => {
+    googleAuthBtn?.addEventListener("click", async () => {
+      if (googleConfigured === false) {
+        if (window.giniDesktop) {
+          await maybeRevealDesktopSetup(true);
+          authError.textContent =
+            "Google Sign-In is not configured on this app yet. Add Google OAuth keys or connect to a hosted GINI server below, or click Continue as Guest.";
+        } else {
+          authError.textContent =
+            "Google Sign-In is not configured on this server yet. Click Continue as Guest below to start chatting.";
+        }
+        authError.hidden = false;
+        return;
+      }
       const target = new URL(apiUrl(`/auth/google/start?mode=${pageMode}`), window.location.href).href;
       if (window.top && window.top !== window.self) {
         try {
@@ -248,6 +268,11 @@
       window.location.href = target;
     });
 
+    toggleDesktopSetupBtn?.addEventListener("click", () => {
+      if (!desktopSetupCard) return;
+      desktopSetupCard.hidden = !desktopSetupCard.hidden;
+    });
+
     tryGuestBtn?.addEventListener("click", () => showStep(3));
     backFromGuestBtn?.addEventListener("click", () => showStep(1));
     guestNameForm?.addEventListener("submit", submitGuestName);
@@ -255,18 +280,22 @@
     desktopRemoteForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!window.giniDesktop) return;
-      desktopSetupError.hidden = true;
+      if (desktopRemoteError) desktopRemoteError.hidden = true;
       const remoteUrl = (desktopRemoteUrl?.value || "").trim();
       if (!/^https?:\/\//i.test(remoteUrl)) {
-        desktopSetupError.textContent = "Enter a valid http:// or https:// GINI server URL.";
-        desktopSetupError.hidden = false;
+        if (desktopRemoteError) {
+          desktopRemoteError.textContent = "Enter a valid http:// or https:// GINI server URL.";
+          desktopRemoteError.hidden = false;
+        }
         return;
       }
       try {
         await window.giniDesktop.setBackendConfig({ mode: "remote", remoteUrl });
       } catch (err) {
-        desktopSetupError.textContent = err?.message || "Could not connect to server.";
-        desktopSetupError.hidden = false;
+        if (desktopRemoteError) {
+          desktopRemoteError.textContent = err?.message || "Could not connect to server.";
+          desktopRemoteError.hidden = false;
+        }
       }
     });
 

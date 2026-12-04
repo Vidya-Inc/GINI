@@ -68,7 +68,7 @@
       phase: Math.random() * Math.PI * 2,
       swayAmp: 0.18 + Math.random() * 0.45,
       swaySpeed: 0.008 + Math.random() * 0.015,
-      warmTint: Math.random() < 0.16,
+      softTint: Math.random() < 0.22,
       liftVy: 0,
       liftVx: 0,
     };
@@ -147,13 +147,13 @@
 
       let fill;
       if (isDark) {
-        fill = f.warmTint
-          ? `rgba(217, 119, 87, ${(a * 0.55).toFixed(3)})`
-          : `rgba(244, 242, 236, ${(a * 0.82).toFixed(3)})`;
+        fill = f.softTint
+          ? `rgba(212, 212, 212, ${(a * 0.6).toFixed(3)})`
+          : `rgba(255, 255, 255, ${(a * 0.85).toFixed(3)})`;
       } else {
-        fill = f.warmTint
-          ? `rgba(201, 100, 66, ${(a * 0.45).toFixed(3)})`
-          : `rgba(128, 122, 112, ${(a * 0.55).toFixed(3)})`;
+        fill = f.softTint
+          ? `rgba(10, 10, 10, ${(a * 0.28).toFixed(3)})`
+          : `rgba(82, 82, 82, ${(a * 0.48).toFixed(3)})`;
       }
 
       if (f.r >= 2.2) {

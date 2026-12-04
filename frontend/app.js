@@ -468,12 +468,14 @@
       const isLast = idx === chat.messages.length - 1;
       messagesEl.appendChild(buildMessageNode(msg, isLast));
     });
+    window.GINILogo?.mountAll(messagesEl);
     scrollToBottom();
   }
 
   function buildMessageNode(msg, isLast) {
     const wrap = document.createElement("div");
-    wrap.className = `msg ${msg.role === "user" ? "msg-user" : "msg-ai"}`;
+    const statusCls = msg.role === "assistant" && msg.pending ? (msg.content ? " is-streaming" : " is-thinking") : "";
+    wrap.className = `msg ${msg.role === "user" ? "msg-user" : "msg-ai"}${statusCls}`;
     wrap.dataset.msgId = msg.id;
 
     if (msg.role === "user") {
@@ -489,9 +491,9 @@
 
     const avatar = document.createElement("div");
     avatar.className = "ai-avatar";
+    avatar.setAttribute("data-gini-logo", "avatar");
+    avatar.setAttribute("data-logo-mode", msg.pending ? (msg.content ? "streaming" : "thinking") : "idle");
     avatar.setAttribute("aria-hidden", "true");
-    avatar.innerHTML =
-      '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"></path></svg>';
 
     const contentWrap = document.createElement("div");
     contentWrap.className = "ai-content-wrap";
@@ -501,7 +503,7 @@
 
     if (msg.pending && !msg.content) {
       prose.innerHTML =
-        '<div class="typing-dots" aria-label="GINI is thinking"><span></span><span></span><span></span></div>';
+        '<div class="gini-thinking-pill" role="status" aria-label="GINI is thinking"><span class="gini-thinking-mark" data-gini-logo="thinking" data-logo-mode="thinking" aria-hidden="true"></span><span class="gini-thinking-label">Thinking…</span></div>';
     } else {
       prose.innerHTML = renderMarkdown(msg.content || "");
       attachCodeCopyHandlers(prose);
@@ -563,7 +565,15 @@
   }
 
   function updateStreamingNode(msg) {
-    const node = messagesEl.querySelector(`[data-msg-id="${msg.id}"] .ai-prose`);
+    const msgWrap = messagesEl.querySelector(`[data-msg-id="${msg.id}"]`);
+    if (!msgWrap) return;
+    if (msgWrap.classList.contains("is-thinking")) {
+      msgWrap.classList.remove("is-thinking");
+      msgWrap.classList.add("is-streaming");
+      const avatar = msgWrap.querySelector(".ai-avatar");
+      if (avatar) window.GINILogo?.setMode(avatar, "streaming");
+    }
+    const node = msgWrap.querySelector(".ai-prose");
     if (!node) return;
     node.innerHTML = renderMarkdown(msg.content || "");
     attachCodeCopyHandlers(node);

@@ -101,19 +101,19 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(48, 48, 48, 48)
-            setBackgroundColor(0xFFFAF9F5.toInt())
+            setBackgroundColor(0xFFFFFFFF.toInt())
             visibility = FrameLayout.GONE
 
             addView(TextView(this@MainActivity).apply {
                 text = "GINI v${BuildConfig.GINI_VERSION_NAME}"
                 textSize = 22f
-                setTextColor(0xFF1A1917.toInt())
+                setTextColor(0xFF0A0A0A.toInt())
                 gravity = Gravity.CENTER
             })
             offlineMessage = TextView(this@MainActivity).apply {
                 text = "Configure your GINI server URL (HTTPS tunnel or local PC server) to begin."
                 textSize = 14f
-                setTextColor(0xFF6C6A64.toInt())
+                setTextColor(0xFF525252.toInt())
                 gravity = Gravity.CENTER
                 setPadding(0, 20, 0, 32)
             }
