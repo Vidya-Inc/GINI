@@ -1,0 +1,51 @@
+name: GINI CI Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-desktop-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify centralized version sync
+        run: python scripts/sync_version.py --check
+
+      - name: Compile Python server and run unit tests
+        run: |
+          python -m py_compile server/app.py server/auth_store.py server/memory_store.py server/versioning.py launcher.py frontend/serve.py scripts/sync_version.py
+          python -m unittest discover -s tests -v
+
+      - name: Syntax check Electron desktop scripts
+        run: |
+          node --check desktop/main.js
+          node --check desktop/preload.js
+
+  android-build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Run Android unit tests and compile debug APK
+        run: gradle -p android testDebugUnitTest assembleDebug

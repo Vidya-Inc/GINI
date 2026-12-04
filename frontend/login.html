@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log in — GINI</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-auth-page="login">
+  <div class="auth-screen">
+    <header class="auth-topbar">
+      <a href="/" class="brand-wrap auth-brand-link">
+        <span class="brand-name">GINI</span>
+      </a>
+      <div class="auth-topbar-actions">
+        <a href="signup.html" class="auth-nav-link">Sign up</a>
+        <button class="icon-btn snow-btn" id="snowToggleBtn" title="Toggle snow drops" aria-label="Toggle snow drops" aria-pressed="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="2" x2="12" y2="22"></line>
+            <line x1="2" y1="12" x2="22" y2="12"></line>
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+            <line x1="19.07" y1="4.93" x2="4.93" y2="19.07"></line>
+          </svg>
+        </button>
+        <button class="icon-btn" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle light/dark theme">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="auth-center">
+      <div class="auth-card">
+        <div id="authStep1">
+          <div class="auth-logo-wrap">
+            <div class="emblem auth-emblem-lg" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"></path>
+              </svg>
+            </div>
+            <h1 class="auth-title">Welcome back</h1>
+            <p class="auth-subtitle">Sign in to GINI with your Google account to continue your chats and memory.</p>
+          </div>
+
+          <div class="auth-provider-stack">
+            <button type="button" class="auth-oauth-btn" id="googleAuthBtn">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+              </svg>
+              <span>Continue with Google</span>
+            </button>
+          </div>
+
+          <div class="auth-error" id="authError" style="margin-top: 14px;" hidden></div>
+
+          <p class="auth-switch-row">
+            Don't have an account? <a href="signup.html" class="auth-switch-link">Sign up</a>
+          </p>
+        </div>
+
+        <form class="settings-form" id="usernameSetupForm" hidden>
+          <div class="auth-logo-wrap">
+            <div class="emblem auth-emblem-lg" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </div>
+            <h2 class="auth-title">What should I call you?</h2>
+            <p class="auth-subtitle">Pick a username for your GINI home screen.</p>
+          </div>
+
+          <label class="field">
+            <input
+              type="text"
+              id="usernameInput"
+              maxlength="40"
+              placeholder="Enter your name or username"
+              autocomplete="name"
+            />
+          </label>
+          <div class="auth-error" id="usernameError" hidden></div>
+          <button type="submit" class="btn-primary auth-continue-btn" id="saveUsernameBtn">Continue</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script src="snow.js"></script>
+  <script src="auth.js"></script>
+</body>
+</html>

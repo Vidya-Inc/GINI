@@ -1,0 +1,165 @@
+name: GINI Production Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate tag matches version.json and run tests
+        id: meta
+        run: |
+          python scripts/sync_version.py --check --tag "${GITHUB_REF_NAME}"
+          python -m unittest discover -s tests -v
+          node --check desktop/main.js
+          node --check desktop/preload.js
+          VER=$(python -c "import json; print(json.load(open('version.json'))['version'])")
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+  build-android:
+    needs: validate-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Verify Android signing secrets exist
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Missing Android production signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS). Aborting release so an inconsistent or unsigned APK is never published."
+            exit 1
+          fi
+
+      - name: Decode signing keystore & build signed release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GINI_ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          GINI_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GINI_ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gini-release.jks"
+          export GINI_ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/gini-release.jks"
+          gradle -p android testReleaseUnitTest assembleRelease
+          rm -f "$RUNNER_TEMP/gini-release.jks"
+          mkdir -p dist-android
+          APK_SRC=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -n "$APK_SRC"
+          cp "$APK_SRC" "dist-android/GINI-Android-v${{ needs.validate-and-test.outputs.version }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gini-android-release
+          path: dist-android/GINI-Android-v*.apk
+          if-no-files-found: error
+
+  build-windows:
+    needs: validate-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install desktop dependencies & build Windows NSIS installer
+        working-directory: desktop
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --publish never
+          if (-not (Test-Path "dist\GINI-Windows-Setup-v${{ needs.validate-and-test.outputs.version }}.exe")) {
+            Write-Error "Expected Windows installer missing"
+            exit 1
+          }
+          if (-not (Test-Path "dist\latest.yml")) {
+            Write-Error "Expected electron-updater latest.yml missing"
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gini-windows-release
+          path: |
+            desktop/dist/GINI-Windows-Setup-v*.exe
+            desktop/dist/GINI-Windows-Setup-v*.exe.blockmap
+            desktop/dist/latest.yml
+          if-no-files-found: error
+
+  publish-release:
+    needs: [validate-and-test, build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gini-android-release
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: gini-windows-release
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt and release-manifest.json
+        run: |
+          cd release-assets
+          sha256sum *.apk *.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          python3 - << 'EOF'
+          import hashlib, json, pathlib
+          ver = "${{ needs.validate-and-test.outputs.version }}"
+          manifest = {"name": "GINI", "version": ver, "tag": f"v{ver}", "assets": {}}
+          for f in sorted(pathlib.Path(".").iterdir()):
+              if f.suffix in (".apk", ".exe"):
+                  manifest["assets"][f.name] = {
+                      "size": f.stat().st_size,
+                      "sha256": hashlib.sha256(f.read_bytes()).hexdigest(),
+                  }
+          pathlib.Path("release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${{ needs.validate-and-test.outputs.version }}"
+          TAG="${{ needs.validate-and-test.outputs.tag }}"
+          gh release create "$TAG" release-assets/* \
+            --title "GINI $TAG" \
+            --notes "Production release GINI $TAG covering Android APK and Windows desktop setup with verified SHA-256 checksums."

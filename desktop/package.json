@@ -1,0 +1,82 @@
+{
+  "name": "gini-desktop",
+  "productName": "GINI",
+  "version": "1.0.0",
+  "description": "GINI desktop application for Windows with automatic GitHub Releases updates.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.js && node --check preload.js",
+    "dist:win": "electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.vidya.gini.desktop",
+    "productName": "GINI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../version.json",
+        "to": "app/version.json"
+      },
+      {
+        "from": "../frontend",
+        "to": "app/frontend",
+        "filter": [
+          "**/*",
+          "!__pycache__/**"
+        ]
+      },
+      {
+        "from": "../server",
+        "to": "app/server",
+        "filter": [
+          "**/*",
+          "!.env",
+          "!.env.*",
+          "!__pycache__/**",
+          "!data/**"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "GINI-Windows-Setup-v${version}.${ext}",
+      "verifyUpdateCodeSignature": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Vidya-Inc",
+      "repo": "GINI",
+      "releaseType": "release"
+    }
+  }
+}

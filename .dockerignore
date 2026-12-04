@@ -1,0 +1,17 @@
+_setup/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite*
+*.log
+*.env
+.env*
+server/.env*
+server/data/users/
+.git/
+outputs/
+llm/dataset/prepared/

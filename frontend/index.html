@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GINI</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Mobile backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <!-- Collapsible Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Conversations">
+      <div class="sidebar-top">
+        <button class="icon-btn" id="collapseSidebarBtn" title="Hide sidebar" aria-label="Hide sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <line x1="9" y1="3" x2="9" y2="21"></line>
+          </svg>
+        </button>
+        <button class="new-chat-btn" id="newChatBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>New chat</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section-label">Recent</div>
+      <nav class="chat-list" id="chatList" aria-label="Chat history"></nav>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-action" id="openMemoryBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a7 7 0 0 0-7 7c0 2.4 1.2 4.5 3 5.7V17a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-2.3c1.8-1.2 3-3.3 3-5.7a7 7 0 0 0-7-7Z"></path>
+            <line x1="9" y1="22" x2="15" y2="22"></line>
+          </svg>
+          <span>Memory &amp; Notes</span>
+        </button>
+        <button class="sidebar-action" id="openSettingsBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.74 0-1.25.4-1.51 1Z"></path>
+          </svg>
+          <span>Settings</span>
+        </button>
+        <div class="account-row" id="accountRow">
+          <button class="account-btn" id="openAuthBtn" title="Account">
+            <span class="account-avatar" id="accountAvatar">G</span>
+            <span class="account-meta">
+              <span class="account-name" id="accountName">Guest</span>
+              <span class="account-sub" id="accountSub">Sign in</span>
+            </span>
+          </button>
+          <button class="icon-btn" id="logoutBtn" title="Sign out" aria-label="Sign out" hidden>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- Minimal Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn expand-btn" id="openSidebarBtn" title="Show sidebar" aria-label="Show sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+              <line x1="9" y1="3" x2="9" y2="21"></line>
+            </svg>
+          </button>
+          <div class="brand-wrap">
+            <span class="brand-name">GINI</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button type="button" class="update-pill-btn" id="updatePillBtn" hidden>Update available</button>
+          <button class="icon-btn snow-btn" id="snowToggleBtn" title="Toggle snow drops" aria-label="Toggle snow drops" aria-pressed="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="2" x2="12" y2="22"></line>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+              <line x1="19.07" y1="4.93" x2="4.93" y2="19.07"></line>
+            </svg>
+          </button>
+          <button class="icon-btn" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle light/dark theme">
+            <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Messages Area -->
+      <div class="chat-scroll" id="chatScroll">
+        <div class="chat-column">
+          <!-- Empty State -->
+          <section class="empty-state" id="emptyState">
+            <div class="emblem" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"></path>
+              </svg>
+            </div>
+            <h1 class="empty-title" id="emptyGreeting">How can I help today?</h1>
+            <p class="empty-subtitle">Ask anything — write code, solve problems, or search your personal notes.</p>
+
+            <div class="prompt-grid" id="promptGrid">
+              <button class="prompt-card" data-prompt="Write a clean Python function to check if a string is a palindrome">
+                <span class="prompt-title">Write code</span>
+                <span class="prompt-desc">Clean, idiomatic solutions &amp; debugging</span>
+              </button>
+              <button class="prompt-card" data-prompt="Calculate (128 * 45) / 12 + 37">
+                <span class="prompt-title">Solve math</span>
+                <span class="prompt-desc">Exact calculations in an instant</span>
+              </button>
+              <button class="prompt-card" data-prompt="What do my notes say about the project vault code?">
+                <span class="prompt-title">Check my notes</span>
+                <span class="prompt-desc">Find answers from your saved files</span>
+              </button>
+              <button class="prompt-card" data-prompt="SQL mein INNER JOIN aur LEFT JOIN mein kya difference hai?">
+                <span class="prompt-title">Ask in Hinglish</span>
+                <span class="prompt-desc">Natural English &amp; Hindi responses</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Message Thread -->
+          <div class="messages" id="messages" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Floating Composer -->
+      <div class="composer-dock">
+        <div class="composer-wrap">
+          <div class="composer-box" id="composerBox">
+            <div class="composer-snow-cap" id="composerSnowCap" aria-hidden="true">
+              <svg class="composer-snow-svg" viewBox="0 0 600 18" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="giniSnowGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" class="snow-stop-top" />
+                    <stop offset="100%" class="snow-stop-bot" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M0,12 C34,11 58,5 94,7 C132,9 156,4 198,6 C242,8 274,3 318,6 C360,9 398,4 442,6 C488,8 528,4 568,7 C582,8 592,10 600,12 L600,18 L0,18 Z"
+                  fill="url(#giniSnowGrad)"
+                />
+              </svg>
+            </div>
+            <textarea
+              id="promptInput"
+              rows="1"
+              placeholder="Message GINI…"
+              aria-label="Message GINI"
+            ></textarea>
+            <div class="composer-actions">
+              <div class="composer-left-tools">
+                <button class="tool-chip" id="micBtn" title="Voice input" aria-label="Voice input">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
+              <button class="send-btn" id="sendBtn" disabled title="Send message" aria-label="Send message">
+                <svg class="icon-send" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+                <svg class="icon-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="composer-hint">
+            GINI can make mistakes. Check important info.
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Memory & Notes Modal -->
+  <div class="modal-backdrop" id="memoryModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="memoryModalTitle">
+      <div class="modal-header">
+        <h2 id="memoryModalTitle">Memory &amp; Notes</h2>
+        <button class="icon-btn" data-close-modal="memoryModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-note">
+          Saved in your separate GINI user storage for <strong id="memoryUserLabel">web-user</strong>.
+          GINI remembers important details automatically across chats—even if you delete a conversation.
+        </p>
+        <div class="memory-list" id="memoryList"></div>
+        <div class="modal-note" id="localDocsInfo" style="margin-top: 14px;"></div>
+        <div class="modal-actions" style="margin-top: 12px;">
+          <button type="button" class="btn-secondary" id="clearMemoryBtn">Clear memories</button>
+          <button type="button" class="btn-primary" data-close-modal="memoryModal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle">Settings</h2>
+        <button class="icon-btn" data-close-modal="settingsModal" aria-label="Close">✕</button>
+      </div>
+      <form class="modal-body settings-form" id="settingsForm">
+        <label class="field">
+          <span>Profile Name</span>
+          <input type="text" id="settingUserId" placeholder="web-user" />
+        </label>
+        <label class="field">
+          <span>Server Endpoint</span>
+          <input type="text" id="settingApiBase" placeholder="/api" />
+          <small>Default is <code>/api</code>.</small>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="settingStream" checked />
+          <span>Stream responses as they generate</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" data-close-modal="settingsModal">Cancel</button>
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+      </form>
+
+      <div class="modal-body" style="padding-top: 0;">
+        <div class="update-card" id="updatePanel">
+          <div class="update-card-head">
+            <strong>App Updates</strong>
+            <span class="update-status-badge" id="updateStatusBadge" data-state="idle">Not checked yet</span>
+          </div>
+          <div class="update-version-meta" id="updateVersionMeta">Installed: v1.0.0</div>
+          <div class="modal-note" id="updateMessage" style="margin-top: 6px;" hidden></div>
+          <div class="update-notes" id="updateReleaseNotes" hidden></div>
+          <div class="update-progress-wrap" id="updateProgressWrap" hidden>
+            <div class="update-progress-track">
+              <div class="update-progress-fill" id="updateProgressBar"></div>
+            </div>
+            <div class="modal-note" id="updateProgressText" style="margin-top: 4px;">Downloading… 0%</div>
+          </div>
+          <div class="update-actions-row">
+            <button type="button" class="btn-secondary btn-sm" id="checkUpdatesBtn">Check for updates</button>
+            <button type="button" class="btn-primary btn-sm" id="downloadUpdateBtn" hidden>Download update</button>
+            <button type="button" class="btn-primary btn-sm" id="installUpdateBtn" hidden>Restart &amp; install</button>
+            <a class="auth-switch-link" id="releasePageLink" href="https://github.com/Vidya-Inc/GINI/releases" target="_blank" rel="noopener noreferrer" hidden style="font-size: 12.5px;">View release on GitHub</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="snow.js"></script>
+  <script src="app.js"></script>
+  <script src="updater.js"></script>
+</body>
+</html>

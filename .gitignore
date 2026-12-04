@@ -1,0 +1,42 @@
+# Installers & large model weights (never push >100 MB binaries to GitHub)
+_setup/
+*.exe
+*.gguf
+*.bin
+*.safetensors
+*.pt
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# Runtime databases, logs & secrets
+server/data/users/
+*.db
+*.db-journal
+*.sqlite*
+*.log
+.env
+.env.local
+
+# Fine-tuning intermediate outputs
+outputs/
+llm/dataset/prepared/
+
+# Desktop & Android build outputs / signing secrets (NEVER commit keystores or build artifacts)
+desktop/dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+signing/
+
+# Node / OS clutter
+node_modules/
+.DS_Store
+Thumbs.db
